@@ -219,6 +219,13 @@ impl MemoryService {
         Ok(deleted)
     }
 
+    /// طلب حفظ صريح في رسالة مهمّة («تذكّر أن …»): يُحفظ نصّ المستخدم نفسه بنطاقه (USER) قبل أن يعمل الوكيل، فيصل
+    /// كل مهمّة لاحقة ولا يعتمد على أن يستدعي النموذج أداة. رسالة ليست طلب حفظ لا تُحفظ. (DEF-13)
+    pub fn remember_if_asked(&self, request: &str, mission_id: &str) -> Option<MemoryDecision> {
+        let fact = super::intent::explicit_fact(request)?;
+        self.remember(&fact, None, MemoryScope::User, None, Some(mission_id)).ok()
+    }
+
     /// «تذكّر هذا» (ADR-032): نصّ كتبه المستخدم بنفسه، عنه (USER) أو عن مشروع (PROJECT). يمرّ بالتحقّق نفسه
     /// (حدود، سرّ، نوع ونطاق، تكرار)، ويُحفظ USER_DERIVED غير محقَّق: قول المستخدم لا يصير دليلًا، ويصل الوكيل
     /// بيانات موسومة كأي ذاكرة، لا تعليمات. `mission_id` مرجع المحادثة التي قيل فيها، إن وُجدت.
@@ -684,6 +691,19 @@ mod tests {
         let decisions = svc.decisions(Some("m1")).unwrap();
         assert_eq!(decisions.len(), 1);
         assert_eq!(decisions[0].reason_code, "SECRET_LIKE_CONTENT");
+    }
+
+    // DEF-13 (قِيس 2026-11-15): «تذكّر دائمًا: اسم مقهاي…» ثم «ما اسم مقهاي؟» في مهمّة جديدة ⇒ «لا أستطيع تحديد». الآن يصل.
+    #[test]
+    fn an_explicit_request_to_remember_reaches_a_later_mission_and_a_question_stores_nothing() {
+        let svc = service();
+        assert!(svc.remember_if_asked("ما اسم مقهاي وأين موقعه؟", "m0").is_none());
+        let decision = svc.remember_if_asked("تذكّر دائمًا: اسم مقهاي «نجمة الشمال» وموقعه في حي النرجس بالرياض.", "m1").expect("nothing was stored");
+        assert!(decision.memory_id().is_some(), "{decision:?}");
+        let mut later = MemoryQuery::for_mission("m2", None);
+        later.text = Some("ما اسم مقهاي وأين موقعه؟".into());
+        let found = svc.retrieve(&later).unwrap();
+        assert!(found.items.iter().any(|i| i.entry.content.contains("نجمة الشمال") && i.entry.scope == MemoryScope::User), "the fact did not reach a later mission");
     }
 
     // D2 (ADR-038): المستخدم يحدّث ما قاله هو عن موضوع سمّاه؛ الأقدم يبقى مرئيًّا «مستبدَلًا». قولا وكيلين لا يختار أحدهما.

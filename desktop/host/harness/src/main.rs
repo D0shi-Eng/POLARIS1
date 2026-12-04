@@ -10,7 +10,13 @@ mod browser;
 mod credentials;
 #[cfg(not(windows))]
 mod dev;
+// منفذ Win32 للمنتج نفسه، بمساره: يُربط في القياس حين يُطلب صراحةً (`POLARIS_P08_REAL_DESKTOP=1`).
+#[cfg(windows)]
+#[path = "../../app/src/desktop_win32.rs"]
+#[allow(unexpected_cfgs)]
+mod desktop_win32;
 mod fixture;
+mod integrations;
 mod lifecycle;
 mod metrics;
 mod missions;
@@ -96,7 +102,7 @@ fn main() {
     };
 
     let mut chosen: Option<model::Chosen> = None;
-    if wanted(&a, "model") || wanted(&a, "missions") || wanted(&a, "lifecycle") {
+    if wanted(&a, "model") || wanted(&a, "missions") || wanted(&a, "lifecycle") || wanted(&a, "integrations") {
         println!("[model]");
         let (s, c) = model::run(&h);
         emit("model", &s, json!({ "model_id": c.as_ref().map(|c| c.model_id.clone()), "display": c.as_ref().map(|c| c.display.clone()) }), &mut summary);
@@ -126,11 +132,16 @@ fn main() {
         // A3: ملخّص المجموعة من مقاييس كل مهمّة، ومعه الوضعان المُشغَّلان، ليُقارَن تشغيلان على المهامّ نفسها.
         let modes = json!({
             "native_tool_calls": std::env::var("POLARIS_P08_NATIVE_TOOLS").map(|v| v != "0").unwrap_or(true),
-            "mission_thread": std::env::var("POLARIS_P08_THREAD").map(|v| v == "1").unwrap_or(false),
         });
         let suite = metrics::suite_summary(&rows);
         println!("[missions] suite {suite}");
         emit("missions", &s, json!({ "model_id": model_id, "modes": modes, "suite": suite, "tasks": rows }), &mut summary);
+    }
+    // يتحكّم بسطح المكتب الحقيقي: لا يعمل إلا إن طُلب باسمه.
+    if a.sections.iter().any(|s| s == "integrations") {
+        println!("[integrations] model={}", model_id.unwrap_or("NONE"));
+        let (s, rows) = integrations::run(&h, &a.data, model_id, Duration::from_secs(a.task_minutes * 60));
+        emit("integrations", &s, json!({ "model_id": model_id, "tasks": rows }), &mut summary);
     }
     if wanted(&a, "lifecycle") {
         println!("[lifecycle]");

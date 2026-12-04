@@ -164,7 +164,8 @@ fn starting_a_mission_without_a_routed_model_fails_honestly() {
     let mission_id = created["mission_id"].as_str().unwrap().to_string();
 
     let started = ok(&gw, &write("mission.start", json!({ "mission_id": mission_id }), "p03-key-start-00001"));
-    assert_eq!(started["state"], "FAILED", "a mission with no routed model did not fail");
+    // بلا نموذج موجَّه تتوقّف المهمّة محجوبة (تُستأنف بعد اختيار نموذج) بسببها المسمّى، ولا تدّعي نجاحًا ولا إثباتًا.
+    assert_eq!(started["state"], "BLOCKED", "a mission with no routed model was not stopped");
     assert_eq!(started["report"]["stop_reason"], "NO_MODEL_ROUTED");
     assert_eq!(started["report"]["tasks_succeeded"], 0);
     assert_eq!(started["report"]["verified_claims"], 0);
@@ -172,7 +173,7 @@ fn starting_a_mission_without_a_routed_model_fails_honestly() {
 
     // والحالة المحفوظة تقول الشيء نفسه بعد إعادة القراءة.
     let got = ok(&gw, &read("mission.get", json!({ "mission_id": mission_id })));
-    assert_eq!(got["mission"]["state"], "FAILED");
+    assert_eq!(got["mission"]["state"], "BLOCKED");
     assert_ne!(got["mission"]["completion_proof_status"], "PROVEN");
 }
 

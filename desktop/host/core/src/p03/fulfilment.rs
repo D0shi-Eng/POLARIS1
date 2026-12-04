@@ -64,13 +64,34 @@ fn check_one(requirement: &ContractRequirement, mission_id: &str, probe: &dyn Co
             let file = probe.inspect_file(mission_id, path);
             (file.exists && file.verified, if file.exists { file.detail } else { "the file does not exist".into() })
         }
+        RequirementKind::ArtifactOfFormat { format } => {
+            // أيّ ملف تحت outputs/ بصيغته يُعاد فتحه بنجاح. ملف موجود لا يُفتح لا يكفي، وقول النموذج لا يدخل هنا.
+            let found = probe
+                .workspace_files(mission_id)
+                .into_iter()
+                .filter(|p| p.starts_with("outputs/") && super::contract::DeliverableFormat::from_path(p) == *format)
+                .find(|p| {
+                    let file = probe.inspect_file(mission_id, p);
+                    file.exists && file.verified
+                });
+            match found {
+                Some(path) => (true, format!("{path} re-opens as a valid {} file", format.as_str())),
+                None => (false, format!("no valid {} file exists under outputs/", format.as_str())),
+            }
+        }
         RequirementKind::ChartIn { path } => {
             let file = probe.inspect_file(mission_id, path);
             (file.exists && file.has_chart, if file.has_chart { "a chart part is present".into() } else { "no chart part was found".into() })
         }
         RequirementKind::ExecutedCode { tool_id } => {
             // تشغيل اختبارات Python عبر أداة الأوامر (unittest/pytest، بوسمها المقيس) تشغيلٌ لـPython أيضًا.
-            let ran = history.iter().any(|r| r.status == "SUCCEEDED" && (&r.tool_id == tool_id || (tool_id == super::contract::TOOL_PYTHON && r.tool_id == "polaris.execution.command" && (r.summary.contains(TESTS_PASSED_TAG) || r.summary.contains(TESTS_FAILED_TAG)))));
+            // تشغيل انتهى بخطأ (`run FAILED (exit 1)`) نجح عند البوابة لكنه لم يُنجز ما طُلب منه: لا يكفي. قِيس 2026-11-15: تحقّق
+            // Python شُغّل قبل كتابة الملفات فخرج بـ1، ثم أُعلنت المهمّة مكتملة دون إعادته.
+            let ran = history.iter().any(|r| {
+                r.status == "SUCCEEDED"
+                    && run_succeeded(&r.summary)
+                    && (&r.tool_id == tool_id || (tool_id == super::contract::TOOL_PYTHON && r.tool_id == "polaris.execution.command" && (r.summary.contains(TESTS_PASSED_TAG) || r.summary.contains(TESTS_FAILED_TAG))))
+            });
             (ran, if ran { format!("{tool_id} ran") } else { format!("{tool_id} has not run successfully") })
         }
         RequirementKind::TestsPassing => {
@@ -94,6 +115,18 @@ fn check_one(requirement: &ContractRequirement, mission_id: &str, probe: &dyn Co
         }
     };
     RequirementCheck { id: requirement.id.clone(), description: requirement.description.clone(), satisfied, detail, kind: requirement.kind.clone() }
+}
+
+/// ملخّص تشغيل بصيغة المحوّل (`PYTHON run <STATUS> (exit n)`) يُقبل فقط بحالة SUCCEEDED؛ FAILED وTIMED_OUT وغيرهما لا.
+/// تشغيل الاختبارات يُحكم عليه بوسمه في `TestsPassing`، فوسم الاختبارات وحده يكفي هنا أنّ الشيفرة شُغّلت.
+fn run_succeeded(summary: &str) -> bool {
+    if summary.contains(TESTS_PASSED_TAG) || summary.contains(TESTS_FAILED_TAG) {
+        return true;
+    }
+    match summary.split_once(" run ") {
+        Some((_, rest)) => rest.starts_with("SUCCEEDED"),
+        None => true,
+    }
 }
 
 /// المتطلّبات غير المستوفاة وحدها.
@@ -138,6 +171,28 @@ mod tests {
         let missing: Vec<&str> = unmet(&checks).iter().map(|c| c.description.as_str()).collect();
         assert_eq!(missing.len(), 1, "{missing:?}");
         assert!(missing[0].contains("outputs/a.pdf"));
+    }
+
+    #[test]
+    fn a_python_run_that_exited_with_an_error_does_not_satisfy_the_python_requirement() {
+        let contract = MissionExecutionContract::derive("شغّل Python ليتحقق أن الملفات موجودة.");
+        let ran = |history: Vec<ToolRecordNote>| unmet(&evaluate(&contract, "m", &Probe { files: BTreeMap::new(), history })).is_empty();
+        assert!(!ran(vec![record("polaris.execution.python", "SUCCEEDED", "PYTHON run FAILED (exit 1)")]), "a failing run satisfied the requirement");
+        assert!(ran(vec![record("polaris.execution.python", "SUCCEEDED", "PYTHON run FAILED (exit 1)"), record("polaris.execution.python", "SUCCEEDED", "PYTHON run SUCCEEDED (exit 0)")]));
+    }
+
+    #[test]
+    fn a_requested_excel_file_is_met_only_by_a_valid_workbook_under_outputs() {
+        let contract = MissionExecutionContract::derive("أنشئ ملف Excel لميزانية شهرية لمقهى صغير.");
+        let met = |files: &[(&str, bool)]| {
+            let files = files.iter().map(|(p, ok)| (p.to_string(), FileInspection { exists: true, verified: *ok, has_chart: false, detail: String::new() })).collect();
+            unmet(&evaluate(&contract, "m", &Probe { files, history: Vec::new() })).is_empty()
+        };
+        assert!(!met(&[]), "a mission with no file was accepted");
+        assert!(!met(&[("outputs/notes.md", true)]), "a file of another kind satisfied the Excel request");
+        assert!(!met(&[("outputs/budget.xlsx", false)]), "a workbook that does not re-open satisfied the request");
+        assert!(!met(&[("inputs/budget.xlsx", true)]), "the user's own input counted as the deliverable");
+        assert!(met(&[("outputs/ميزانية.xlsx", true)]));
     }
 
     #[test]

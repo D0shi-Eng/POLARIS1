@@ -136,6 +136,14 @@ impl ExecutionService {
         self.sandbox.isolation() != "NONE" && self.catalog.python_preparable()
     }
 
+    /// DEF-35 (Node): Node جاهزة للتشغيل الآن، مُعدّة عند الحاجة من Node الجهاز. يعيد هل أُعدّت في هذا النداء.
+    pub fn ensure_node(&self) -> Result<bool, String> {
+        if self.sandbox.isolation() == "NONE" {
+            return Err("no execution sandbox is bound on this host".into());
+        }
+        self.catalog.ensure_node().map(|(_, prepared_now)| prepared_now)
+    }
+
     /// Python جاهزة للتشغيل الآن، مُعدّة عند الحاجة. يعيد هل أُعدّت في هذا النداء.
     pub fn ensure_python(&self) -> Result<bool, String> {
         if self.sandbox.isolation() == "NONE" {
@@ -172,6 +180,17 @@ impl ExecutionService {
                     env.push(("PYTHONDONTWRITEBYTECODE".to_string(), "1".to_string()));
                     let home = py.home.to_string_lossy().replace('\'', "''");
                     path_prefix = format!("$env:PATH = '{home};{home}\\Scripts;' + $env:PATH\nSet-Alias -Name python3 -Value python -Scope Global\n");
+                }
+                // DEF-35 (Node، 2026-11-17): نسخة Node التي يملكها POLARIS على PATH (قراءة فقط)، وnpm يكتب في المساحة وحدها.
+                if let Some(node) = self.catalog.node() {
+                    read_only.push(node.home.clone());
+                    let runtime_dir = workspace.root().join(RUNTIME);
+                    for dir in ["npm-cache", "npm-global"] {
+                        let _ = std::fs::create_dir_all(runtime_dir.join(dir));
+                    }
+                    let (node_env, node_path) = node_launch(&node, &runtime_dir);
+                    env.extend(node_env);
+                    path_prefix.push_str(&node_path);
                 }
                 let postamble = "\n$__polarisOk = $?\nif ($null -ne $global:LASTEXITCODE -and $global:LASTEXITCODE -ne 0) { exit $global:LASTEXITCODE }\nif (-not $__polarisOk) { exit 1 }\nexit 0\n";
                 let script = workspace.write_runtime(RUNTIME, &format!("{runs}.ps1"), &utf8_bom(&format!("{preamble}{path_prefix}{}\n{postamble}", spec.source))).map_err(|e| e.to_string())?;
@@ -383,5 +402,54 @@ impl ExecutionService {
                 Ok(rows)
             })
             .unwrap_or_default()
+    }
+}
+
+/// DEF-35 (Node): بيئة npm وسطر PATH لنسخة Node المملوكة. المخزن المؤقت والبادئة داخل `runtime_dir` (مجلد `.polaris` في
+/// المساحة)، فلا يكتب npm في ملفّ المستخدم ولا في نسخة Node. وتنبيهات npm الشبكية (تحديث، تمويل، تدقيق) مطفأة.
+pub(crate) fn node_launch(node: &super::runtime::NodeRuntime, runtime_dir: &std::path::Path) -> (Vec<(String, String)>, String) {
+    let at = |name: &str| runtime_dir.join(name).to_string_lossy().into_owned();
+    let env = vec![
+        ("NPM_CONFIG_CACHE".to_string(), at("npm-cache")),
+        ("NPM_CONFIG_PREFIX".to_string(), at("npm-global")),
+        ("NPM_CONFIG_UPDATE_NOTIFIER".to_string(), "false".to_string()),
+        ("NPM_CONFIG_FUND".to_string(), "false".to_string()),
+        ("NPM_CONFIG_AUDIT".to_string(), "false".to_string()),
+        // سكربتات التثبيت لا تعمل افتراضًا: أمان (شيفرة حزمة لا تُنفَّذ عند التثبيت)، وأغلبها يشغّل عمليات فرعية بأنابيب لا
+        // يقدر عليها الصندوق (قِيس 2026-11-17: سكربت esbuild جمّد `npm install` 900 ث). `npm run` يبقى يعمل.
+        ("NPM_CONFIG_IGNORE_SCRIPTS".to_string(), "true".to_string()),
+        // طبقة توافق AppContainer (`runtime::NODE_COMPAT_JS`). `--preserve-symlinks` و`-main` يمنعان محمّل الوحدات من تتبّع المسار
+        // إلى جذر القرص الذي لا يقرؤه الصندوق، وإلا لانهار تحميل ملف الطبقة نفسه قبل أن يعمل.
+        (
+            "NODE_OPTIONS".to_string(),
+            // محلّل NODE_OPTIONS يعدّ `\` داخل الاقتباس حرف هروب ويُسقطه (قِيس أصليًّا 2026-11-17)؛ ويندوز يقبل `/` في المسار.
+            format!("--preserve-symlinks --preserve-symlinks-main --require \"{}\"", node.home.join(super::runtime::NODE_COMPAT_FILE).to_string_lossy().replace('\\', "/")),
+        ),
+    ];
+    let home = node.home.to_string_lossy().replace('\'', "''");
+    (env, format!("$env:PATH = '{home};' + $env:PATH\n"))
+}
+
+#[cfg(test)]
+mod node_tests {
+    use std::path::PathBuf;
+
+    use super::node_launch;
+    use crate::p08::execution::runtime::NodeRuntime;
+
+    /// DEF-35 (Node): Node على PATH للقراءة، ومخزن npm المؤقت وبادئته داخل مساحة المهمّة، فلا يكتب npm خارجها.
+    #[test]
+    fn node_runs_from_its_owned_copy_and_npm_writes_only_inside_the_workspace() {
+        let node = NodeRuntime { home: PathBuf::from(r"C:\data\runtimes\node"), executable: PathBuf::from(r"C:\data\runtimes\node\node.exe"), npm_version: "11.6.0".into() };
+        let runtime_dir = PathBuf::from(r"C:\ws\.polaris");
+        let (env, path_prefix) = node_launch(&node, &runtime_dir);
+        assert!(path_prefix.starts_with(r"$env:PATH = 'C:\data\runtimes\node;"), "{path_prefix}");
+        let get = |k: &str| env.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
+        assert_eq!(get("NPM_CONFIG_CACHE").as_deref(), Some(r"C:\ws\.polaris\npm-cache"));
+        assert_eq!(get("NPM_CONFIG_PREFIX").as_deref(), Some(r"C:\ws\.polaris\npm-global"));
+        assert_eq!(get("NPM_CONFIG_UPDATE_NOTIFIER").as_deref(), Some("false"));
+        assert_eq!(get("NPM_CONFIG_IGNORE_SCRIPTS").as_deref(), Some("true"), "install scripts must not run by default");
+        // طبقة توافق الصندوق تُحمَّل في كل عملية Node، بلا تتبّع للمسار حتى يُحمَّل ملفها نفسه.
+        assert_eq!(get("NODE_OPTIONS").as_deref(), Some(r#"--preserve-symlinks --preserve-symlinks-main --require "C:/data/runtimes/node/polaris-sandbox-compat.js""#));
     }
 }

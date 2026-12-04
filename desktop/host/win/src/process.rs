@@ -63,7 +63,8 @@ pub fn quote_argument(arg: &str) -> String {
 
 /// كتلة بيئة Unicode: `NAME=value\0...\0\0`، مرتّبة بلا حساسية للحالة كما يتوقّع ويندوز.
 pub fn environment_block(vars: &[(String, String)]) -> Vec<u16> {
-    let mut sorted: Vec<&(String, String)> = vars.iter().filter(|(k, _)| !k.is_empty() && !k.contains('=')).collect();
+    // NUL فاصل المدخلات في الكتلة: مدخل يحويه يحقن متغيّرًا آخر، فيُسقط كاملًا.
+    let mut sorted: Vec<&(String, String)> = vars.iter().filter(|(k, v)| !k.is_empty() && !k.contains('=') && !k.contains('\0') && !v.contains('\0')).collect();
     sorted.sort_by_key(|(k, _)| k.to_uppercase());
     sorted.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
     let mut block = Vec::new();
@@ -226,8 +227,19 @@ fn pipe(sa: &SECURITY_ATTRIBUTES) -> Result<(OwnedHandle, OwnedHandle), String> 
     }
 }
 
+/// هل في أي نصّ من الإطلاق حرف NUL؟ نصوص Win32 تنتهي عنده، فيُبتر ما بعده بصمت.
+pub fn launch_has_nul(launch: &Launch<'_>) -> bool {
+    launch.program.contains('\0')
+        || launch.working_directory.contains('\0')
+        || launch.arguments.iter().any(|a| a.contains('\0'))
+        || launch.environment.iter().any(|(k, v)| k.contains('\0') || v.contains('\0'))
+}
+
 /// يطلق العملية معلّقة، ويسندها إلى المهمّة، ثم يستأنفها. أي فشل بعد الإنشاء يقتلها.
 pub fn spawn_in_job(job: &OwnedHandle, launch: &Launch<'_>) -> Result<Spawned, String> {
+    if launch_has_nul(launch) {
+        return Err("the launch contains a NUL character; nothing was started".into());
+    }
     unsafe {
         let sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: std::ptr::null_mut(), bInheritHandle: 1 };
         let (out_read, out_write) = pipe(&sa)?;
@@ -390,5 +402,28 @@ mod tests {
         let block = environment_block(&[("b".into(), "2".into()), ("A".into(), "1".into()), ("a".into(), "dup".into()), ("bad=name".into(), "x".into())]);
         let text = String::from_utf16_lossy(&block);
         assert_eq!(text, "A=1\0b=2\0\0");
+    }
+
+    /// مراجعة 2026-12-04: قيمة فيها NUL كانت تقسم الكتلة فتحقن متغيّرًا لم يُبنَ صراحةً (هنا PATH).
+    #[test]
+    fn a_nul_inside_an_entry_cannot_inject_another_variable() {
+        let block = environment_block(&[("A".into(), "1\0PATH=C:\\evil".into()), ("B\0PATH".into(), "x".into()), ("C".into(), "3".into())]);
+        let text = String::from_utf16_lossy(&block);
+        assert_eq!(text, "C=3\0\0");
+    }
+
+    /// مراجعة 2026-12-04: NUL في وسيط كان يبتر سطر الأوامر بصمت عند أول صفر، فيصل الابنَ أمرٌ غير الذي طُلب.
+    #[test]
+    fn a_launch_with_a_nul_anywhere_is_refused_before_any_process_exists() {
+        let args = vec!["ok".to_string(), "cut\0-here".to_string()];
+        let env = vec![("A".to_string(), "1".to_string())];
+        let with = |program: &str, arguments: &[String], cwd: &str, environment: &[(String, String)]| {
+            launch_has_nul(&Launch { program, arguments, working_directory: cwd, environment, security_capabilities: None })
+        };
+        assert!(with("C:\\p.exe", &args, "C:\\w", &env));
+        assert!(with("C:\\p\0.exe", &[], "C:\\w", &env));
+        assert!(with("C:\\p.exe", &[], "C:\\w\0x", &env));
+        assert!(with("C:\\p.exe", &[], "C:\\w", &[("A".into(), "1\0B=2".into())]));
+        assert!(!with("C:\\p.exe", &args[..1], "C:\\w", &env));
     }
 }

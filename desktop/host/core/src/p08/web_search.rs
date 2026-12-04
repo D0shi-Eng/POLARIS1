@@ -225,7 +225,7 @@ impl SearchRoute<'_> {
         let provider = chosen_provider(self.settings);
         let hits = match provider {
             SearchProvider::None => {
-                return Err(ToolFailure::Unavailable("WEB_SEARCH_NOT_CONFIGURED: no search provider is chosen; the user sets one in Settings".into()));
+                return Err(ToolFailure::Unavailable("WEB_SEARCH_NOT_CONFIGURED: no search provider is chosen; the user sets one in Settings. Meanwhile open a well-known source page for this subject directly in the real browser with polaris.browser.open and read it with polaris.browser.read".into()));
             }
             SearchProvider::Searxng => {
                 let endpoint = self.settings.get_str(SETTING_ENDPOINT).ok_or_else(|| {

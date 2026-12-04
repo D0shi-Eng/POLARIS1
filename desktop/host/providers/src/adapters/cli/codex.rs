@@ -28,6 +28,8 @@ pub fn invoke_args(model: &str, workdir: &str, effort: Option<ReasoningEffort>) 
     // جهد الاستدلال يُضبط صراحةً: `--ignore-user-config` يُسقط إعداد المستخدم، وقرار المالك (2026-11-12) جهد متوسط افتراضًا.
     let level = effort.map_or(REASONING_EFFORT, ReasoningEffort::cli_level);
     args.extend(["-c".to_string(), format!("model_reasoning_effort=\"{level}\"")]);
+    // بحث الأداة نفسها مطفأ: البحث يمرّ بأداة POLARIS وبوابتها (قِيس 2026-11-15: `--disable` لا يطفئه).
+    args.extend(["-c".to_string(), "web_search=\"disabled\"".to_string()]);
     args.extend(["-m".to_string(), model.to_string(), "-C".to_string(), workdir.to_string(), "-".to_string()]);
     args
 }
@@ -128,6 +130,9 @@ mod tests {
         assert!(joined.ends_with("-m some-model -C C:\\empty -"), "{joined}");
         assert!(joined.contains("-c model_reasoning_effort=\"medium\""), "{joined}");
         assert!(!joined.contains("danger") && !joined.contains("workspace-write"), "{joined}");
+        // قِيس 2026-11-15 على 0.165.0: بحث الأداة نفسها ليس «ميزة» تُطفأ بـ--disable، فبحثت هي بدل أداة POLARIS، ورُفض ردّها
+        // ثلاث مرات فتوقّفت المهمّة. يُطفأ بالإعداد.
+        assert!(joined.contains("-c web_search=\"disabled\""), "{joined}");
     }
 
     #[test]

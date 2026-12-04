@@ -2,21 +2,30 @@
 //
 // ما يُختبر هنا: أن حالة المهمّة تنجو من إعادة فتح القاعدة كما هي، وأن التعطّل لا
 // يُخترع فوقه نجاح (البند 73). عقدة كانت تعمل لا تبقى «تعمل» بعد الإقلاع، ومهمّة
-// كانت تنفّذ لا تبقى تدّعي التنفيذ.
+// كانت تنفّذ لا تبقى تدّعي التنفيذ. اللقطات من تشغيل حلقة وكيل مبرمَجة (TEST FIXTURE): تفويض، وكتابة، وردّ.
 
-use std::sync::Arc;
+mod s2_support;
 
-use polaris_host_core::p03::agent::AgentRegistry;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+use polaris_host_providers::domain::{ChatMessage, ToolOffer};
+use serde_json::json;
+
+use polaris_host_core::p03::agent::AgentRole;
+use polaris_host_core::p03::agent_loop::LoopMode;
+use polaris_host_core::p03::port::{AgentModel, LoopTurn, ModelError, ReviewResult, ReviewVerdict};
 use polaris_host_core::p03::clock::RuntimeClock;
+use polaris_host_core::p03::model_fixture::FixtureTrustedEvidence;
 use polaris_host_core::p03::mission::{
     CompletionProofStatus, ExecutionMode, Mission, MissionBudget, MissionOrigin, MissionPriority, MissionRequirement, MissionState,
 };
-use polaris_host_core::p03::model_fixture::{FixtureModel, FixtureScenario};
 use polaris_host_core::p03::repository::{MissionRepository, MissionSnapshot};
 use polaris_host_core::p03::runtime::MissionRuntime;
 use polaris_host_core::p03::task::TaskState;
 use polaris_host_core::p03::trust::AuthorityClass;
 use polaris_host_core::storage::Database;
+use s2_support::{calls, ok, text, Broker, LoopModel, World};
 
 fn mission(id: &str) -> Mission {
     Mission {
@@ -43,11 +52,47 @@ fn mission(id: &str) -> Mission {
     }
 }
 
+/// منسّق يفوّض خطوة إلى مساعد يكتب ملفًّا، ثم يردّ. يُنتج عُقدًا ووكيلين ورسالة وكيل وقرار أداة.
+fn work_model() -> LoopModel {
+    LoopModel::native()
+        .then(|_| Ok(calls(&[("delegate_task", json!({ "objective": "write the result to outputs/result.md" }))])))
+        .then(|_| Ok(calls(&[("write_file", json!({ "path": "outputs/result.md", "content": "a correct result" }))])))
+        .then(|_| Ok(text("Wrote outputs/result.md.")))
+        .then(|_| Ok(text("I wrote outputs/result.md with the result, and the tests passed.")))
+}
+
+/// نموذج حلقة بمراجِع مستقلّ أحكامه مبرمَجة بالترتيب.
+struct Reviewed {
+    inner: LoopModel,
+    verdicts: Mutex<VecDeque<ReviewVerdict>>,
+}
+
+impl AgentModel for Reviewed {
+    fn review(&self, _: AgentRole, _: &str) -> Result<ReviewResult, ModelError> {
+        let verdict = self.verdicts.lock().unwrap().pop_front().unwrap_or(ReviewVerdict::Accept);
+        Ok(ReviewResult { verdict, notes: "cite where the result came from".into(), input_tokens: 1, output_tokens: 1 })
+    }
+    fn reviews_independently(&self) -> bool {
+        true
+    }
+    fn loop_mode(&self) -> LoopMode {
+        self.inner.loop_mode()
+    }
+    fn loop_turn(&self, system: &str, messages: &[ChatMessage], tools: &[ToolOffer]) -> Result<LoopTurn, ModelError> {
+        self.inner.loop_turn(system, messages, tools)
+    }
+}
+
 /// `seed` يمنح كل مهمّة فضاء معرّفات حتميًّا ومتمايزًا، فلا تتصادم مهمّتان في اختبار واحد.
-fn executed_snapshot_seeded(id: &str, seed: u64) -> MissionSnapshot {
-    let mut runtime = MissionRuntime::new(mission(id), RuntimeClock::deterministic_seeded(seed), AgentRegistry::builtin());
-    let model = FixtureModel::new(FixtureScenario::MultiAgentVerified);
-    runtime.run(&model);
+fn executed_runtime(id: &str, seed: u64, model: &dyn AgentModel) -> MissionRuntime {
+    let world = World::new();
+    let broker = Broker { decide: Box::new(ok), world };
+    let mut runtime = MissionRuntime::new(mission(id), RuntimeClock::deterministic_seeded(seed)).with_tools(Arc::new(broker)).with_trusted_evidence(Arc::new(FixtureTrustedEvidence::runtime_measurement()));
+    runtime.run(model);
+    runtime
+}
+
+fn snapshot_of(runtime: &MissionRuntime) -> MissionSnapshot {
     MissionSnapshot {
         mission: runtime.mission().clone(),
         graph: runtime.graph().clone(),
@@ -58,6 +103,13 @@ fn executed_snapshot_seeded(id: &str, seed: u64) -> MissionSnapshot {
         reviews: runtime.reviews().to_vec(),
         runtime: runtime.runtime_state(),
     }
+}
+
+fn executed_snapshot_seeded(id: &str, seed: u64) -> MissionSnapshot {
+    let runtime = executed_runtime(id, seed, &work_model());
+    assert_eq!(runtime.mission().state, MissionState::Completed, "the fixture run did not complete: {:?}", runtime.mission().failure_reason);
+    assert!(runtime.graph().len() >= 2 && !runtime.messages().is_empty() && !runtime.claims().is_empty(), "the snapshot is too thin to measure persistence: nodes {} messages {} claims {} evidence {} summary {:?}", runtime.graph().len(), runtime.messages().len(), runtime.claims().len(), runtime.evidence().len(), runtime.mission().result_summary);
+    snapshot_of(&runtime)
 }
 
 fn executed_snapshot(id: &str) -> MissionSnapshot {
@@ -138,16 +190,20 @@ fn a_crash_never_invents_success() {
 fn the_mission_list_is_deterministic_and_counts_real_tasks() {
     let db = Arc::new(Database::in_memory().unwrap());
     let repo = MissionRepository::new(db);
-    repo.save(&executed_snapshot_seeded("44444444-4444-4444-8444-444444444444", 1_000)).unwrap();
-    repo.save(&executed_snapshot_seeded("55555555-5555-4555-8555-555555555555", 2_000)).unwrap();
+    let saved = [executed_snapshot_seeded("44444444-4444-4444-8444-444444444444", 1_000), executed_snapshot_seeded("55555555-5555-4555-8555-555555555555", 2_000)];
+    for snapshot in &saved {
+        repo.save(snapshot).unwrap();
+    }
 
     let first = repo.list().unwrap();
     let again = repo.list().unwrap();
     assert_eq!(first, again, "the mission list is not deterministic");
     assert_eq!(first.len(), 2);
     for row in &first {
-        assert_eq!(row.task_count, 4);
-        assert_eq!(row.tasks_succeeded, 4);
+        let graph = &saved.iter().find(|s| s.mission.mission_id == row.mission_id).unwrap().graph;
+        assert_eq!(row.task_count as usize, graph.len());
+        assert_eq!(row.tasks_succeeded as usize, graph.nodes().filter(|n| n.state == TaskState::Succeeded).count());
+        assert!(row.tasks_succeeded >= 2, "{row:?}");
     }
 }
 
@@ -165,19 +221,10 @@ fn loading_an_unknown_mission_is_not_found_rather_than_an_empty_mission() {
 fn reviews_and_agent_messages_are_written_with_the_run_and_never_erased_by_a_later_snapshot() {
     let db = Arc::new(Database::in_memory().unwrap());
     let repo = MissionRepository::new(db.clone());
-    let mut runtime = MissionRuntime::new(mission("22222222-2222-4222-8222-222222222222"), RuntimeClock::deterministic_seeded(7), AgentRegistry::builtin());
-    runtime.run(&FixtureModel::new(FixtureScenario::ReviewThenAccept));
-    assert!(runtime.reviews().len() >= 2, "the fixture reviews twice (REVISE then ACCEPT): {:?}", runtime.reviews());
-    let snapshot = MissionSnapshot {
-        mission: runtime.mission().clone(),
-        graph: runtime.graph().clone(),
-        agents: runtime.agents().to_vec(),
-        claims: runtime.claims().to_vec(),
-        evidence: runtime.evidence().to_vec(),
-        messages: runtime.messages().to_vec(),
-        reviews: runtime.reviews().to_vec(),
-        runtime: runtime.runtime_state(),
-    };
+    let model = Reviewed { inner: work_model().then(|_| Ok(text("The result is in outputs/result.md; it came from the helper's write."))), verdicts: Mutex::new(VecDeque::from(vec![ReviewVerdict::Revise])) };
+    let runtime = executed_runtime("22222222-2222-4222-8222-222222222222", 7, &model);
+    assert!(!runtime.reviews().is_empty() && !runtime.messages().is_empty(), "no review or agent message to persist: {:?}", runtime.reviews());
+    let snapshot = snapshot_of(&runtime);
     repo.save(&snapshot).unwrap();
     let count = |table: &str| -> i64 {
         db.with(|conn| Ok(conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get::<_, i64>(0))?)).unwrap()

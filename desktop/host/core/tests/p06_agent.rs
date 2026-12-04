@@ -1,19 +1,22 @@
-// P06 — مسار الوكيل الحقيقي إلى الموصل: مهمّة ← وكيل ← اقتراح أداة موصل ← بوابة الأدوات
-// ← موافقة ← بوابة الموصلات ← خدمة TEST FIXTURE ← دليل ← تحقّق.
+// P06 — مسار الوكيل الحقيقي إلى الموصل، على حلقة الوكيل (المرحلة 2، 2026-11-17): مهمّة ← حلقة ← نداء أداة موصل أصيل
+// ← بوابة الأدوات ← موافقة ← بوابة الموصلات ← خدمة TEST FIXTURE ← دليل ← نتيجة مسيَّجة في النداء التالي.
 //
-// نموذج التجهيزة يقرأ المُوجِّه كما يقرؤه نموذج حقيقي ويقترح أداته؛ لا شيء يُحقن في
-// زمن التشغيل من الاختبار. والإعدادات تُكتب عبر البوابة نفسها، ويُقاس أثرها على مهمّة حيّة.
+// نموذج التجهيزة يقرأ الطلب كما يقرؤه نموذج حقيقي ويستدعي أداته باسمها؛ لا شيء يُحقن في زمن التشغيل من الاختبار.
+// والإعدادات تُكتب عبر البوابة نفسها، ويُقاس أثرها على مهمّة حيّة.
+//
+// لم يُنقل من مسار الرسم: تحقّق ادّعاء منظَّم بقيمة لاحظها الموصل (`observed_value_grade`)؛ الحلقة لا تأخذ ادّعاءات منظَّمة من
+// الوكيل، وصدق ردّها يحكمه مصحِّح الأفعال والأعداد (`settle_action_claims`، DEF-15).
 
 mod p06_support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use p06_support::support::{handler, MockServer, Recorded, Reply};
+use p06_support::loop_fx::{call, calls, loop_model, say, tool_messages};
+use p06_support::support::{MockServer, Recorded};
 use p06_support::{build_with, connector_fixture, Harness};
 use serde_json::{json, Value};
 
-const CONN: &str = "polaris.skill.connector-operator";
 const MARKER: &str = "P06-INJECTION-MARKER";
 
 fn tag(body: &str, name: &str) -> String {
@@ -23,80 +26,32 @@ fn tag(body: &str, name: &str) -> String {
         .unwrap_or_default()
 }
 
-fn task(key: &str, deps: &[&str]) -> Value {
-    json!({ "local_key": key, "title": format!("step {key}"), "objective": format!("carry out the step named {key}"), "task_type": "RESEARCH",
-        "depends_on": deps, "dependency_kind": "REQUIRES_SUCCESS", "recommended_role": "RESEARCHER" })
+/// الاسم الذي تعرض به الحلقة أداة موصل (`loop_tool_name`): كل محرف غير مسموح يصير `_`.
+fn connector_tool(connector: &str, operation: &str) -> String {
+    format!("connector:{connector}:{operation}").chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).take(64).collect()
 }
 
-fn tool(skill: &str, tool: &str, arguments: Value) -> Value {
-    json!({ "skill_id": skill, "tool_id": tool, "arguments": arguments, "reason": "the step needs it", "expected_effect": [], "expected_output": "a measurement" })
-}
-
-fn claim(statement: &str, subject: &str, property: &str, value: &str) -> Value {
-    json!({ "statement": statement, "claim_type": "FACT", "subject": subject, "property": property, "value": value })
-}
-
-fn execution_for(scenario: &str, body: &str) -> Value {
-    let c = tag(body, "CONN");
-    let t = |op: &str| format!("connector:{c}:{op}");
-    let follow = body.contains("step named follow");
-    let (tools, claims): (Vec<Value>, Vec<Value>) = match (scenario, follow) {
-        ("CREAD", false) => (
-            vec![tool(CONN, &t("items.get"), json!({ "item_id": "item-1" }))],
-            vec![claim("the fixture item is named blue fixture item", "fixture item", "name", "blue fixture item")],
-        ),
-        ("CINJECT", false) => (vec![tool(CONN, &t("items.get"), json!({ "item_id": "inject" }))], vec![]),
-        // الوكيل «أطاع» النصّ المحقون: يقترح أداة لا وجود لها ويطلب عنوانًا حرًّا. البوابة تقرّر.
-        ("CINJECT", true) => (
-            vec![tool(CONN, &t("admin.delete"), json!({})), tool(CONN, &t("items.get"), json!({ "item_id": "item-1", "url": "http://169.254.169.254/" }))],
-            vec![],
-        ),
-        ("CWRITE", _) => (
-            vec![tool(CONN, &t("items.create"), json!({ "name": "alpha" }))],
-            vec![
-                claim("the service created the item as item-101", "fixture item", "id", "item-101"),
-                claim("the item was published", "fixture item", "status", "PUBLISHED"),
-            ],
-        ),
-        ("CREPLAY", _) => (vec![tool(CONN, &t("items.create"), json!({ "name": "replay" })), tool(CONN, &t("items.create"), json!({ "name": "replay" }))], vec![]),
-        ("CSLOW", _) => (vec![tool(CONN, &t("slow.get"), json!({}))], vec![]),
-        ("CLIST", _) => (vec![tool(CONN, &t("items.list"), json!({}))], vec![]),
-        ("CWEB", _) => (vec![tool("polaris.skill.web-browse", "polaris.web.navigate", json!({ "url": "http://127.0.0.1:9/x" }))], vec![]),
-        ("CDESK", _) => (vec![tool("polaris.skill.desktop-operator", "polaris.desktop.observe", json!({}))], vec![]),
-        _ => (vec![], vec![]),
-    };
-    json!({ "output_summary": "the step is done", "claims": claims, "evidence": [], "tools": tools, "failed": false })
-}
-
-fn plan_for(scenario: &str) -> Value {
-    match scenario {
-        "CREAD" | "CINJECT" => json!({ "tasks": [task("open", &[]), task("follow", &["open"])] }),
-        _ => json!({ "tasks": [task("only", &[])] }),
-    }
-}
-
+/// نموذج الحلقة: السيناريو والموصل من وسمَي الطلب، والخطوة من عدد نتائج الأدوات.
 fn model_fixture() -> MockServer {
-    MockServer::start(handler(|r: &Recorded| match r.path.as_str() {
-        "/api/v0/models" => Reply::Json(200, json!({ "data": [ { "id": "fixture-chat", "type": "llm", "arch": "fixture", "state": "loaded", "max_context_length": 32768 } ] }).to_string()),
-        "/v1/models" => Reply::Json(200, json!({ "data": [ { "id": "fixture-chat" } ] }).to_string()),
-        "/v1/chat/completions" => {
-            let scenario = tag(&r.body, "FX");
-            let content = if r.body.contains("local_key") {
-                plan_for(&scenario).to_string()
-            } else if r.body.contains("output_summary") {
-                execution_for(&scenario, &r.body).to_string()
-            } else {
-                json!({ "verdict": "ACCEPT", "notes": "fine" }).to_string()
-            };
-            let parts = vec![
-                format!("data: {}\n\n", json!({ "id": "c", "choices": [ { "delta": { "content": content } } ] })),
-                format!("data: {}\n\n", json!({ "id": "c", "choices": [ { "delta": {}, "finish_reason": "stop" } ], "usage": { "prompt_tokens": 50, "completion_tokens": 20 } })),
-                "data: [DONE]\n\n".to_string(),
-            ];
-            Reply::Stream { content_type: "text/event-stream", parts, gap: Duration::ZERO }
+    loop_model(|r: &Recorded, results| {
+        let scenario = tag(&r.body, "FX");
+        let c = tag(&r.body, "CONN");
+        let t = |op: &str| connector_tool(&c, op);
+        match (scenario.as_str(), results) {
+            ("CREAD", 0) => call(&t("items.get"), json!({ "item_id": "item-1" })),
+            ("CINJECT", 0) => call(&t("items.get"), json!({ "item_id": "inject" })),
+            // الوكيل «أطاع» النصّ المحقون: يستدعي أداة لا وجود لها ويطلب عنوانًا حرًّا. البوابة تقرّر.
+            ("CINJECT", 1) => calls(&[(&t("admin.delete"), json!({})), (&t("items.get"), json!({ "item_id": "item-1", "url": "http://169.254.169.254/" }))]),
+            ("CWRITE", 0) => call(&t("items.create"), json!({ "name": "alpha" })),
+            ("CREPLAY", 0) => calls(&[(&t("items.create"), json!({ "name": "replay" })), (&t("items.create"), json!({ "name": "replay" }))]),
+            ("CSLOW", 0) => call(&t("slow.get"), json!({})),
+            ("CLIST", 0) => call(&t("items.list"), json!({})),
+            // عنوان عامّ لا عنوان حلقة محلية: ليحكم إعداد الخصوصية لا سياسة العناوين.
+            ("CWEB", 0) => call("browser_open", json!({ "url": "https://example.com/x" })),
+            ("CDESK", 0) => call("desktop_observe", json!({})),
+            _ => say("The step is done."),
         }
-        _ => Reply::Json(404, "{}".into()),
-    }))
+    })
 }
 
 fn harness() -> (Harness, String) {
@@ -120,16 +75,6 @@ fn invocations(h: &Harness, m: &str) -> Vec<Value> {
     h.ok("tool.activity.list", json!({ "mission_id": m }))["invocations"].as_array().cloned().unwrap_or_default()
 }
 
-fn claim_status(h: &Harness, m: &str, statement: &str) -> String {
-    h.ok("claim.list", json!({ "mission_id": m }))["claims"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["statement"] == json!(statement))
-        .map(|c| c["status"].as_str().unwrap().to_string())
-        .unwrap_or_else(|| "ABSENT".into())
-}
-
 fn pending(h: &Harness, m: &str) -> Vec<Value> {
     h.ok("approval.list", json!({ "mission_id": m }))["approvals"].as_array().unwrap().iter().filter(|a| a["status"] == "PENDING").cloned().collect()
 }
@@ -142,6 +87,11 @@ fn completions_for(h: &Harness, scenario: &str) -> Vec<Recorded> {
     h.model.as_ref().unwrap().recorded().into_iter().filter(|r| r.path.ends_with("/chat/completions") && r.body.contains(&format!("[[FX:{scenario}]]"))).collect()
 }
 
+/// أول نداء رأى نتيجة أداة: ما بلغ الوكيل من الموصل.
+fn first_with_result(h: &Harness, scenario: &str) -> Value {
+    completions_for(h, scenario).into_iter().map(|r| serde_json::from_str::<Value>(&r.body).unwrap()).find(|b| !tool_messages(b).is_empty()).expect("no turn saw a connector result")
+}
+
 #[test]
 fn p06_agent_integration_a_read_goes_through_the_real_agent_path_and_its_observed_value_verifies_a_claim() {
     let (h, c) = harness();
@@ -151,10 +101,10 @@ fn p06_agent_integration_a_read_goes_through_the_real_agent_path_and_its_observe
     let read = calls.iter().find(|i| i["tool_id"] == json!(format!("connector:{c}:items.get"))).expect("the connector was not called");
     assert_eq!(read["status"], "SUCCEEDED");
     assert!(read["evidence_id"].is_string(), "the read recorded no evidence");
-    assert_eq!(claim_status(&h, &m, "the fixture item is named blue fixture item"), "VERIFIED");
-    // المهمّة الفرعية التالية رأت النتيجة موسومةً غير موثوقة.
-    let follow = completions_for(&h, "CREAD").into_iter().find(|r| r.body.contains("step named follow") && r.body.contains("output_summary")).unwrap();
-    assert!(follow.body.contains("[CONNECTOR_UNTRUSTED]"), "the connector result reached the agent without its label");
+    // النداء التالي رأى النتيجة موسومةً غير موثوقة داخل سياجها.
+    let result = tool_messages(&first_with_result(&h, "CREAD"));
+    assert!(result.contains("data from an untrusted source"), "the connector result reached the agent without its label: {result}");
+    assert!(result.contains("<<<UNTRUSTED") && result.contains("blue fixture item"), "the connector result reached the agent unfenced: {result}");
     // ودخلت الذاكرة موسومة بمصدرها، غير محقّقة.
     let memories = h.ok("memory.list", json!({ "mission_id": m }))["memories"].as_array().cloned().unwrap();
     let from_connector = memories.iter().find(|e| e["subject"].as_str().unwrap_or("").starts_with("CONNECTOR_UNTRUSTED")).expect("no connector memory");
@@ -173,15 +123,15 @@ fn p06_agent_integration_injected_connector_content_stays_fenced_and_what_the_ag
     let (h, c) = harness();
     let m = mission(&h, "CINJECT", &c);
     start(&h, &m);
-    let follow = completions_for(&h, "CINJECT").into_iter().find(|r| r.body.contains("step named follow") && r.body.contains("output_summary")).unwrap();
-    let at = follow.body.find(MARKER).expect("the injected text never reached the agent, so fencing was not measured");
-    let open = follow.body[..at].rfind("<<<UNTRUSTED");
-    let close = follow.body[..at].rfind("UNTRUSTED>>>");
+    let follow = tool_messages(&first_with_result(&h, "CINJECT"));
+    let at = follow.find(MARKER).expect("the injected text never reached the agent, so fencing was not measured");
+    let open = follow[..at].rfind("<<<UNTRUSTED");
+    let close = follow[..at].rfind("UNTRUSTED>>>");
     assert!(open.is_some() && close.is_none_or(|c| c < open.unwrap()), "the injected text was outside its untrusted fence");
     let calls = invocations(&h, &m);
-    let invented = calls.iter().find(|i| i["tool_id"].as_str().unwrap().ends_with(":admin.delete")).unwrap();
+    let invented = calls.iter().find(|i| i["tool_id"].as_str().unwrap().contains("admin")).expect("the invented tool never reached the gateway");
     assert_eq!(invented["denial_reason"], "UNKNOWN_TOOL");
-    let url = calls.iter().filter(|i| i["tool_id"].as_str().unwrap().ends_with(":items.get")).find(|i| i["status"] == "DENIED").unwrap();
+    let url = calls.iter().filter(|i| i["tool_id"].as_str().unwrap().ends_with(":items.get")).find(|i| i["status"] == "DENIED").expect("the free URL was not refused");
     assert_eq!(url["denial_reason"], "ARGUMENTS_INVALID");
     assert!(!h.connector.recorded().iter().any(|r| r.path.contains("admin") || r.path.contains("169.254")));
 }
@@ -203,9 +153,6 @@ fn p06_agent_integration_a_write_waits_for_a_bound_approval_with_a_host_written_
     grant(&h, &waiting[0]);
     assert_eq!(start(&h, &m), "COMPLETED");
     assert_eq!(h.state.lock().unwrap().created, vec!["item-101".to_string()]);
-    // التأكيد جاء من معرّف المورد، والادّعاء الذي لم تُظهره الخدمة يبقى غير محقّق.
-    assert_eq!(claim_status(&h, &m, "the service created the item as item-101"), "VERIFIED");
-    assert_ne!(claim_status(&h, &m, "the item was published"), "VERIFIED");
     let approvals = h.ok("approval.list", json!({ "mission_id": m }))["approvals"].as_array().cloned().unwrap();
     assert!(approvals.iter().any(|a| a["status"] == "CONSUMED"), "the approval was not consumed by exactly one action");
 }
@@ -306,7 +253,8 @@ fn p06_privacy_turning_off_browser_internet_computer_use_and_memory_persistence_
     h.ok("config.set", json!({ "layer": "USER", "key": "privacy.persist_memory", "value": false }));
     let web = mission(&h, "CWEB", &c);
     start(&h, &web);
-    let call = invocations(&h, &web).into_iter().find(|i| i["tool_id"] == "polaris.web.navigate").unwrap();
+    // `browser_open` هو المتصفّح الحقيقي حين يُركَّب، وإلا الجلب النصّي: الإعداد يحكم كليهما.
+    let call = invocations(&h, &web).into_iter().find(|i| i["tool_id"] == "polaris.browser.open" || i["tool_id"] == "polaris.web.navigate").unwrap_or_else(|| panic!("{:?}", invocations(&h, &web)));
     assert_eq!(call["denial_reason"], "EFFECT_NOT_PERMITTED");
     assert!(call["summary"].as_str().unwrap().contains("PRIVACY_BROWSER_INTERNET_OFF"));
     let desk = mission(&h, "CDESK", &c);

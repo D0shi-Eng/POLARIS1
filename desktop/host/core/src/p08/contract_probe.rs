@@ -32,6 +32,15 @@ pub fn inspect_bytes(path: &str, bytes: &[u8]) -> FileInspection {
             let failed: Vec<String> = v.checks.iter().filter(|c| !c.passed).map(|c| format!("{}: {}", c.name, c.detail)).collect();
             FileInspection { exists: true, verified: v.verified(), has_chart, detail: if failed.is_empty() { "re-opened and verified".into() } else { failed.join("; ") } }
         }
+        // صورة: توقيعها وطولها الأدنى. قِيس 2026-11-15: PNG صالح سجّلته الأداة «VERIFIED» عُدّ «ليس نصًّا» فحُجبت مهمّة أنجزت
+        // كل مخرجاتها بـ DELIVERABLES_INCOMPLETE.
+        "png" | "jpg" | "jpeg" => {
+            let ok = match ext.as_str() {
+                "png" => bytes.len() > 33 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") && &bytes[12..16] == b"IHDR",
+                _ => bytes.len() > 4 && bytes.starts_with(&[0xFF, 0xD8, 0xFF]) && bytes.ends_with(&[0xFF, 0xD9]),
+            };
+            FileInspection { exists: true, verified: ok, has_chart: false, detail: if ok { format!("{} bytes of {} image", bytes.len(), ext.to_uppercase()) } else { format!("not a valid {} image", ext.to_uppercase()) } }
+        }
         "zip" => match verify_zip(bytes, &[]) {
             Ok(check) if !check.entries.is_empty() => FileInspection { exists: true, verified: true, has_chart: false, detail: format!("re-opened: {} entries", check.entries.len()) },
             Ok(_) => FileInspection { exists: true, verified: false, has_chart: false, detail: "the archive is empty".into() },
@@ -136,6 +145,16 @@ mod tests {
     use super::*;
     use crate::p08::artifacts::spec::{CellValue, SheetChart, SheetSpec, WorkbookSpec, ChartKind};
     use crate::p08::artifacts::xlsx::write_xlsx;
+
+    #[test]
+    fn a_real_png_or_jpeg_is_verified_and_a_renamed_text_file_is_not() {
+        let mut png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+        png.extend_from_slice(&[0u8; 40]);
+        assert!(inspect_bytes("outputs/chart.png", &png).verified);
+        assert!(!inspect_bytes("outputs/chart.png", b"not really an image, just text pretending").verified);
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0xFF, 0xD9];
+        assert!(inspect_bytes("outputs/photo.jpg", &jpeg).verified);
+    }
 
     #[test]
     fn a_workbook_with_a_chart_is_seen_as_verified_with_a_chart_and_text_needs_content() {

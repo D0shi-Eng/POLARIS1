@@ -68,6 +68,10 @@ pub fn serve() -> Web {
                 let (status, ctype, extra, body): (&str, &str, String, Vec<u8>) = match (method.as_str(), path.as_str()) {
                     ("GET", "/") => ("200 OK", "text/html; charset=utf-8", String::new(), SHOP_PAGE.as_bytes().to_vec()),
                     ("GET", "/data.json") => ("200 OK", "application/json", String::new(), DATA_JSON.as_bytes().to_vec()),
+                    ("GET", chain) if chain.starts_with("/chain/") => match chain_page(&chain["/chain/".len()..]) {
+                        Some(page) => ("200 OK", "text/html; charset=utf-8", String::new(), page.into_bytes()),
+                        None => ("404 Not Found", "text/plain", String::new(), b"no".to_vec()),
+                    },
                     ("GET", "/next") => ("200 OK", "text/html; charset=utf-8", String::new(), b"<!doctype html><title>Next</title><p>Second page reached</p>".to_vec()),
                     ("GET", "/redirect") => ("302 Found", "text/plain", "Location: http://10.0.0.1/admin\r\n".into(), Vec::new()),
                     ("GET", "/file.bin") => ("200 OK", "application/octet-stream", "Content-Disposition: attachment; filename=\"report.bin\"\r\n".into(), b"BINARYDATA".to_vec()),
@@ -84,6 +88,40 @@ pub fn serve() -> Web {
         }
     });
     Web { port, hits, posts }
+}
+
+/// LONG-2 (2026-11-17): سلسلة صفحات بعددها؛ كل صفحة تبنيها جافاسكربت، فيها رمزها وقيمتها ورابط التالية برمز لا يُخمَّن،
+/// فلا تُقرأ السلسلة إلا صفحةً صفحة في المتصفّح الحقيقي.
+pub const CHAIN_PAGES: u32 = 66;
+
+/// رمز مسار الصفحة `n` (1..=CHAIN_PAGES): مشتقّ ثابت لا يتبع نمطًا ظاهرًا.
+pub fn chain_token(n: u32) -> String {
+    format!("{:08x}", (n as u64).wrapping_mul(2_654_435_761).wrapping_add(0x9e37) % 0xffff_ffff)
+}
+
+/// رمز الصفحة `n` وقيمتها كما يجب أن يجمعهما الوكيل.
+pub fn chain_entry(n: u32) -> (String, u32) {
+    (format!("K{n:02}{}", ["AX", "BQ", "CZ", "DM", "EV"][(n % 5) as usize]), (n * 37) % 100)
+}
+
+pub fn chain_sum() -> u32 {
+    (1..=CHAIN_PAGES).map(|n| chain_entry(n).1).sum()
+}
+
+fn chain_page(token: &str) -> Option<String> {
+    let n = (1..=CHAIN_PAGES).find(|n| chain_token(*n) == token)?;
+    let (code, value) = chain_entry(n);
+    let next = if n < CHAIN_PAGES { format!("'/chain/{}'", chain_token(n + 1)) } else { "null".into() };
+    Some(format!(
+        r#"<!doctype html><html><head><meta charset="utf-8"><title>Chain page</title></head><body><h1 id="h">Loading…</h1><p id="code"></p><p id="value"></p><p id="nav"></p>
+<script>
+  const page = {n}; const next = {next};
+  document.getElementById('h').textContent = 'Chain page ' + page + ' of {CHAIN_PAGES}';
+  document.getElementById('code').textContent = 'Code: ' + '{code}';
+  document.getElementById('value').textContent = 'Value: ' + {value};
+  document.getElementById('nav').innerHTML = next ? '<a id="next" href="' + next + '">Next page</a>' : 'End of the chain.';
+</script></body></html>"#
+    ))
 }
 
 /// ملاحظات نصّية لمهمّة A: ثلاث وثائق قصيرة بحقائق يمكن التحقّق من ظهورها في الملخّص.

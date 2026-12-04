@@ -9,6 +9,7 @@
 
 #[path = "../../../providers/tests/support/mod.rs"]
 pub mod support;
+pub mod loop_fx;
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -261,6 +262,7 @@ impl Harness {
         response["error"].clone()
     }
 
+
     pub fn host(&self) -> &DesktopHost {
         self.gateway.host()
     }
@@ -285,6 +287,11 @@ pub fn build_with_web(model: Option<MockServer>, web_fixture_port: Option<u16>) 
 /// مضيف بملف PowerShell وهمي: يكفي ليُبنى طلب التشغيل ويُفحص نصّه؛ التشغيل الحقيقي يُقاس أصليًا.
 pub fn build_with_powershell() -> Harness {
     build_full(None, None, true)
+}
+
+/// كالسابق بنموذج: لتُعرض أداة الأوامر على الحلقة ويُقاس انتظارها الموافقة.
+pub fn build_with_model_and_powershell(model: Option<MockServer>) -> Harness {
+    build_full(model, None, true)
 }
 
 /// كالسابق، وكل مزوّد بعيد يُحلّ إلى تجهيزة على الحلقة المحلية (`remote_fixture`): ليُقاس مسار المزوّد البعيد بلا شبكة.
@@ -336,7 +343,7 @@ fn build_at(model: Option<MockServer>, web_fixture_port: Option<u16>, with_power
     };
     let (sandbox_port, catalog): (Arc<dyn SandboxPort>, RuntimeCatalog) = match platform {
         Some((port, catalog)) => (port, catalog),
-        None => (sandbox.clone(), RuntimeCatalog { powershell: if with_powershell { Some(fake_powershell(&data_dir)) } else { None }, python_source: None, runtimes_root: Some(data_dir.join("runtimes")) }),
+        None => (sandbox.clone(), RuntimeCatalog { powershell: if with_powershell { Some(fake_powershell(&data_dir)) } else { None }, python_source: None, runtimes_root: Some(data_dir.join("runtimes")), node_source: None }),
     };
     let p08 = Phase08Platform {
         sandbox: sandbox_port,

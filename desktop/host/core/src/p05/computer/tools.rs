@@ -151,13 +151,16 @@ fn outcome(result: ComputerActionResult) -> ToolOutcome {
         Some(text) => EvidenceNoteStance::Observed(text),
         None => EvidenceNoteStance::Neutral,
     };
+    // المرحلة 2 (قِيس 2026-11-17): على حلقة الوكيل لا كتلة سياق بعد كل أداة، فالملاحظة كاملة (العناصر ومراجعها وبصمتها) تعود
+    // في ناتج الأداة نفسه، وتسيّجها الحلقة غير موثوقة. بدونها لا يبني الوكيل نقرة.
+    let observation = result.observation.as_ref().map(|o| o.context_text());
     ToolOutcome {
         summary: bounded(&result.summary, 1000),
         measured_bytes: result.measured_bytes,
         supports: true,
         detail: result.detail,
         evidence: Some(ToolEvidenceNote { kind: result.kind, stance }),
-        observation: None,
+        observation,
     }
 }
 

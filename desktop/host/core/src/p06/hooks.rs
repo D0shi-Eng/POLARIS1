@@ -52,7 +52,8 @@ impl PolicyOverlay {
     pub fn verdict(&self, descriptor: &ToolDescriptor, scope: &ConfigScope) -> Option<String> {
         let id = descriptor.tool_id.as_str();
         let c = &self.config;
-        if id.starts_with("polaris.web.") && !c.bool("privacy.allow_browser_internet", scope) {
+        // الجلب النصّي (`polaris.web.*`) والمتصفّح الحقيقي (`polaris.browser.*`) معًا: كلاهما يخرج إلى الإنترنت.
+        if (id.starts_with("polaris.web.") || id.starts_with("polaris.browser.")) && !c.bool("privacy.allow_browser_internet", scope) {
             return Some("PRIVACY_BROWSER_INTERNET_OFF".into());
         }
         if id.starts_with("polaris.desktop.") && !c.bool("computer.use_enabled", scope) {
@@ -82,7 +83,8 @@ impl ToolPolicyOverlay for PolicyOverlay {
 /// حدّ نداءات الأدوات للمهمّة الفرعية الواحدة، مشتقًّا من حدّ المهمّة كلها.
 pub fn per_task_tool_calls(mission_calls: u32, floor: u32) -> u32 {
     // DEF-39: نصف حدّ المهمّة (كان الربع بسقف 32). حدّ المهمّة كلها يبقى السقف الفعلي فوقه.
-    (mission_calls / 2).clamp(floor, 64)
+    // RC-4b (قِيس 2026-11-17، LONG-2): السقف 64 كان أقلّ من خطوة طويلة واحدة (سلسلة 66 صفحة)؛ صار حدّ المهمّة الأعلى (200).
+    (mission_calls / 2).clamp(floor, 200)
 }
 
 
@@ -150,6 +152,15 @@ impl Phase06Observer {
 }
 
 impl MissionObserver for Phase06Observer {
+    /// طلب حفظ صريح من المستخدم يُحفظ بنطاقه قبل أن يعمل الوكيل (DEF-13)، ما لم يُطفئ المستخدم حفظ الذاكرة.
+    fn mission_started(&self, mission_id: &str, objective: &str) {
+        if let Some(p05) = &self.phase05 {
+            if self.config.bool("privacy.persist_memory", &mission_scope(mission_id, None)) && p05.memory.remember_if_asked(objective, mission_id).is_some() {
+                self.observe.metrics.increment(Counter::MemoryWrites);
+            }
+        }
+    }
+
     fn task_finished(&self, note: &TaskOutcomeNote) {
         let scope = mission_scope(&note.mission_id, note.project_id.as_deref());
         if let Some(p05) = &self.phase05 {
@@ -360,6 +371,56 @@ mod per_task_budget_tests {
     fn stays_within_floor_and_ceiling() {
         assert_eq!(per_task_tool_calls(0, 4), 4);
         assert_eq!(per_task_tool_calls(4, 4), 4);
-        assert_eq!(per_task_tool_calls(200, 4), 64);
+        // RC-4b (2026-11-17): خطوة طويلة (سلسلة صفحات) تحتاج أكثر من 64؛ النصف يبقى، والسقف حدّ المهمّة الأعلى.
+        assert_eq!(per_task_tool_calls(200, 4), 100);
+    }
+}
+
+#[cfg(test)]
+mod privacy_verdict_tests {
+    use std::sync::Arc;
+
+    use serde_json::Value;
+
+    use super::PolicyOverlay;
+    use crate::audit::AuditLedger;
+    use crate::p03::clock::RuntimeClock;
+    use crate::p04::tool::{NetworkPolicy, RiskClass, ToolDescriptor, ToolProvenance, ToolProvider, ToolTrustClass};
+    use crate::p06::config::{ConfigScope, ConfigService, Layer};
+    use crate::storage::Database;
+
+    fn descriptor(id: &str) -> ToolDescriptor {
+        ToolDescriptor {
+            tool_id: id.into(),
+            provider: ToolProvider::BuiltIn,
+            name: "a tool".into(),
+            description: "does one bounded thing".into(),
+            input_schema_ref: "p04.tool.input.v1".into(),
+            output_schema_ref: "p04.tool.output.v1".into(),
+            effects: Vec::new(),
+            required_capabilities: Vec::new(),
+            risk: RiskClass::Low,
+            requires_approval: false,
+            network_policy: NetworkPolicy::None,
+            enabled: true,
+            trust_class: ToolTrustClass::TrustedRuntime,
+            provenance: ToolProvenance { origin: "polaris.builtin".into(), server_id: None, server_name: None, declared_effects: Vec::new(), schema_digest: "d".into(), registered_at: "2026-11-17T00:00:00Z".into() },
+        }
+    }
+
+    // المرحلة 2 (قِيس 2026-11-17 في p06_agent على حلقة الوكيل): إطفاء «إنترنت المتصفّح» لم يمنع المتصفّح الحقيقي
+    // (`polaris.browser.open`)، فبلغ النداء المتصفّح. الإعداد يحكم الجلب النصّي والمتصفّح الحقيقي معًا.
+    #[test]
+    fn turning_off_browser_internet_refuses_the_real_browser_as_well_as_the_text_fetch() {
+        let db = Arc::new(Database::in_memory().unwrap());
+        let config = Arc::new(ConfigService::new(db.clone(), Arc::new(AuditLedger::new(db)), RuntimeClock::deterministic()));
+        let overlay = PolicyOverlay { config: config.clone() };
+        let scope = ConfigScope::global();
+        assert_eq!(overlay.verdict(&descriptor("polaris.browser.open"), &scope), None);
+        config.set(Layer::User, None, "privacy.allow_browser_internet", &Value::Bool(false), &scope).unwrap();
+        for id in ["polaris.web.navigate", "polaris.web.search", "polaris.browser.open", "polaris.browser.wait"] {
+            assert_eq!(overlay.verdict(&descriptor(id), &scope).as_deref(), Some("PRIVACY_BROWSER_INTERNET_OFF"), "{id}");
+        }
+        assert_eq!(overlay.verdict(&descriptor("polaris.workspace.write"), &scope), None);
     }
 }

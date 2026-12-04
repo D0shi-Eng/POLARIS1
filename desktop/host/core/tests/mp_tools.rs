@@ -18,7 +18,7 @@ fn offered(h: &p08_support::Harness) -> Vec<String> {
 
 #[test]
 fn mp_tools_an_unprepared_runtime_is_not_offered_to_the_model() {
-    let empty = RuntimeCatalog { powershell: None, python_source: None, runtimes_root: None };
+    let empty = RuntimeCatalog { powershell: None, python_source: None, runtimes_root: None, node_source: None };
     let h = build_with_platform(None, Arc::new(UnconfinedTestSandbox::new()), empty);
     let tools = offered(&h);
     assert!(!tools.iter().any(|t| t == "polaris.execution.python"), "Python is offered without a prepared runtime: {tools:?}");

@@ -17,6 +17,7 @@ use super::*;
 use crate::p03::agent_loop::{self as al, LoopConversation, LoopMode, LoopTool, SystemInputs};
 use crate::p03::port::LoopTurn;
 use crate::p03::model_adapter::{clean_title, split_suggestions, strip_reasoning, unwrap_reply};
+use crate::p03::long_horizon as lh;
 use crate::p03::output_facts;
 use crate::p03::security::{arguments_name_honeytoken, request_names_honeytoken, HONEYTOKEN_PATH};
 use crate::p03::skill_use as su;
@@ -91,6 +92,10 @@ struct LoopRun {
     routed: bool,
     /// استدعاءات عمل رُفضت قبل قرار التوجيه (حدّها `ROUTE_REFUSALS`).
     route_refusals: u32,
+    /// RC-2 (2026-11-17): حارس الخطة المفتوحة قبل قبول الردّ النهائي.
+    plan_gate: lh::PlanGate,
+    /// RC-1 (2026-11-17): تمديد سقف الأدوار بالتقدّم المقيس.
+    turns: lh::TurnAllowance,
 }
 
 /// تعليمة النظام للحلقة بوضع نقل الأدوات المعطى.
@@ -139,6 +144,8 @@ impl MissionRuntime {
             let _ = probe.protected_files(&self.mission.mission_id);
         }
         // قاعدة الاثنين، [B]: ملف المستخدم الشخصي، أو سياق مشروع، أو أداة معروضة تصل إلى بيانات حسّاسة.
+        // أدوات المهارة الافتراضية وحدها: أدوات التكامل (موصلات، سطح مكتب، MCP) ترفع العلم حين تنجح فعلًا (أدناه)، لا لمجرّد عرضها
+        // مؤجَّلة، وإلا انتظر كل فعل بعد قراءة صفحة إنسانًا في كل مهمّة (قِيس 2026-11-17 في p05_agent).
         let offers_sensitive = self.tools.as_ref().is_some_and(|b| b.default_skill().map(|s| b.tools_for(&s)).unwrap_or_default().iter().any(|t| rule_of_two::touches_sensitive(t, b.tool_traits(t))));
         // العلم تراكمي (R-07): ما صار في المتناول في تشغيل سابق يبقى كذلك بعد الاستئناف.
         self.rule_of_two.sensitive_data = self.rule_of_two.sensitive_data || self.user_profile.is_some() || self.mission.project_id.is_some() || offers_sensitive;
@@ -351,7 +358,7 @@ impl MissionRuntime {
             }
         }
         if let Some(broker) = &self.tools {
-            if let Some(skill) = broker.default_skill() {
+            for skill in loop_skills(broker.as_ref()) {
                 let guide = broker.tool_guide(&skill);
                 let schemas = broker.tool_schemas(&skill);
                 for tool_id in broker.tools_for(&skill) {
@@ -488,7 +495,7 @@ impl MissionRuntime {
             }
         }
         let today: String = self.clock.now().chars().take(10).collect();
-        let mode = model.loop_mode().unwrap_or(LoopMode::Text);
+        let mode = model.loop_mode();
         if mode == LoopMode::Text {
             // محادثة بُنيت من السجلّ باستدعاءات أصيلة تُحوَّل إلى الصيغة النصّية قبل أول نداء.
             convo.to_text_protocol();
@@ -523,12 +530,22 @@ impl MissionRuntime {
             final_report: None,
             routed,
             route_refusals: 0,
+            plan_gate: lh::PlanGate::default(),
+            turns: lh::TurnAllowance::default(),
         })
     }
 
     /// ما قبل نداء النموذج في دور: الحدّ، والإلغاء، وعطل التخزين، والوقت، والتنبيهات، والضغط. يعيد نهاية الحلقة إن وقعت.
     fn turn_prepare(&mut self, model: &dyn AgentModel, scope: &Scope, run: &mut LoopRun) -> Option<LoopEnd> {
-        if run.turn_index >= scope.max_turns {
+        // RC-1: الحدّ الثابت ليس «بلا تقدّم»: قرب الحدّ وتقدّمٌ مقيس حديث يمدّدانه (الحلقة الرئيسة وحدها).
+        if !scope.helper {
+            let added = run.turns.observe(run.turn_index, scope.max_turns, self.progress_mark(), al::LOW_TURNS_LEFT);
+            if added > 0 {
+                self.security("TURNS_EXTENDED", None, format!("+{added} turns after measured progress; limit now {}", run.turns.limit(scope.max_turns)));
+            }
+        }
+        let max_turns = run.turns.limit(scope.max_turns);
+        if run.turn_index >= max_turns {
             return Some(LoopEnd::stopped(StopReason::NoProgress));
         }
         let turn_index = run.turn_index;
@@ -557,11 +574,11 @@ impl MissionRuntime {
                 }
             }
         }
-        let last_turn = turn_index + 1 == scope.max_turns;
+        let last_turn = turn_index + 1 == max_turns;
         run.last_turn = last_turn;
         // R-25 (قِيس 2026-10-13 على Bonsai، typescript-engineer#specialized): وكيل أنفق دوراته في عمل جانبي وبلغ الدور الأخير بلا
         // مُخرَجه، وملاحظة الدور الأخير تمنع أي أداة فلا يستطيع كتابته. قبل الحدّ بأدوار قليلة يُنبَّه إلى ما لم يُكتب بعد.
-        if !last_turn && scope.max_turns > al::LOW_TURNS_LEFT && turn_index + al::LOW_TURNS_LEFT == scope.max_turns {
+        if !last_turn && max_turns > al::LOW_TURNS_LEFT && turn_index + al::LOW_TURNS_LEFT == max_turns {
             let files = self.probe.as_ref().map(|p| p.workspace_files(&self.mission.mission_id)).unwrap_or_default();
             let mut missing: Vec<String> = if scope.helper { Vec::new() } else { self.unmet_now().iter().map(|c| format!("{} ({})", c.description, c.detail)).collect() };
             if let Some(d) = scope.definition {
@@ -605,16 +622,15 @@ impl MissionRuntime {
         let outcome = {
             let LoopRun { convo, system, mode, offers, tools, brief, candidates, profile, today, .. } = run;
             let (offers, tools, brief, candidates, profile, today) = (&*offers, &*tools, brief.as_deref(), candidates.as_deref(), profile.as_deref(), today.as_str());
-            self.guarded_call_after(first, None, || {
+            self.guarded_call_after(first, || {
                 // خادم رفض الاستدعاء الأصيل أثناء المهمّة: تكمل بالصيغة النصّية، والمحادثة تُحوَّل إليها قبل النداء التالي.
-                if let Some(now) = model.loop_mode() {
-                    if now != *mode {
-                        if now == LoopMode::Text {
-                            convo.to_text_protocol();
-                        }
-                        *mode = now;
-                        *system = system_for(today, now, tools, brief, candidates, scope.helper, profile);
+                let now = model.loop_mode();
+                if now != *mode {
+                    if now == LoopMode::Text {
+                        convo.to_text_protocol();
                     }
+                    *mode = now;
+                    *system = system_for(today, now, tools, brief, candidates, scope.helper, profile);
                 }
                 model.loop_turn(system, convo.messages(), offers)
             })
@@ -650,7 +666,7 @@ impl MissionRuntime {
         let final_report = run.final_report.clone();
         let turn_index = run.turn_index;
         let result_cap = run.result_cap;
-        let LoopRun { tools, deferred, playbooks, names, offers, system, brief, candidates, profile, today, convo, mode, repairs, nudges, contract_checks, reviewed, last_signature, repeated, routed, route_refusals, .. } = run;
+        let LoopRun { tools, deferred, playbooks, names, offers, system, brief, candidates, profile, today, convo, mode, repairs, nudges, contract_checks, reviewed, last_signature, repeated, routed, route_refusals, plan_gate, .. } = run;
         let turn = match outcome {
             Ok(turn) => turn,
             Err(StopReason::ModelOutputInvalid(detail)) => {
@@ -667,7 +683,7 @@ impl MissionRuntime {
             }
             Err(stop) => return Some(LoopEnd::stopped(stop)),
         };
-        if let Err(denied) = self.budget.settle_model_call(turn.input_tokens, turn.output_tokens) {
+        if let Err(denied) = self.budget.settle_model_call(lh::charged_input(turn.input_tokens, turn.cached_input_tokens), turn.output_tokens) {
             return Some(LoopEnd::stopped(StopReason::BudgetExhausted(denied)));
         }
         // R-37: ردّ قُطع عند سقف المخرجات واستدعاءاته بوسائط ليست كائن JSON: الوسائط مبتورة لا معطوبة. لا يُنفَّذ شيء، ولا يُحسب رفضًا
@@ -768,6 +784,23 @@ impl MissionRuntime {
                         return None;
                     }
                 }
+                // RC-2: خطوات خطة مفتوحة لا تُقبل معها الإجابة النهائية؛ ثلاث مرّات لكل حالة خطة لم تتغيّر.
+                if !self.loop_denied_by_boundary() {
+                    let open = self.open_plan_steps();
+                    if plan_gate.allow(&open) {
+                        self.host_note(convo, scope, lh::open_plan_note(&open), AuthorityClass::TrustedRuntimeFact);
+                        return None;
+                    }
+                }
+                // DEF-15: عدد في الردّ لا يوجد في أيّ مصدر مقيس (الملفات المسلَّمة، وآخر ناتج Python، والطلب) يعيد الوكيل ليصحّحه مرة.
+                if self.recovery && *nudges < al::MAX_DELIVERABLE_NUDGES {
+                    let wrong = self.unsupported_figures(&answer, convo);
+                    if !wrong.is_empty() {
+                        *nudges += 1;
+                        self.host_note(convo, scope, al::figures_note(&wrong), AuthorityClass::TrustedRuntimeFact);
+                        return None;
+                    }
+                }
                 // مراجِع مستقلّ على نموذج آخر (E6)، مرة واحدة: طلبُه التعديلَ يعود إلى الحلقة ملاحظةً بلا سلطة.
                 if !*reviewed && model.reviews_independently() {
                     *reviewed = true;
@@ -829,9 +862,7 @@ impl MissionRuntime {
                 self.log_event(None, SessionKind::HostNote, AuthorityClass::TrustedRuntimeFact, measure::route_record(turn_index, decision, *route_refusals));
             }
         }
-        let signature: String = calls.iter().map(|c| format!("{}:{}", c.name, c.arguments)).collect::<Vec<_>>().join("|");
-        *repeated = if last_signature.as_deref() == Some(signature.as_str()) { *repeated + 1 } else { 0 };
-        *last_signature = Some(signature);
+        let call_signature: String = calls.iter().map(|c| format!("{}:{}", c.name, c.arguments)).collect::<Vec<_>>().join("|");
 
         // G4: ردّ واحد كل استدعاءاته تفويضات (اثنان فأكثر) = تفويضات مستقلّة بالبناء، لا يرى أيٌّ منها ناتج الآخر. تجري فروعًا
         // متوازية بحدّ النموذج المعلن؛ ونتائجها تعود بترتيب الاستدعاءات كأنها جرت متتالية.
@@ -848,6 +879,8 @@ impl MissionRuntime {
         self.parallel_rounds += usize::from(ran_together);
         let mut text_results = String::new();
         let mut last_status = String::new();
+        // RC-5: بصمة النتائج؛ الاستدعاء نفسه بنتيجة جديدة (الصفحة التالية) تقدّم لا تكرار.
+        let mut results_seen = std::collections::hash_map::DefaultHasher::new();
         for (i, call) in calls.iter().enumerate() {
             let mut result = match parallel.get_mut(i).and_then(Option::take) {
                 Some(result) => result,
@@ -902,6 +935,7 @@ host note: the {delegations} helpers of this reply ran one after another, not in
                 });
             }
             last_status = result.status.clone();
+            std::hash::Hash::hash(&result.rendered, &mut results_seen);
             self.log_event(
                 scope.sub(),
                 SessionKind::ToolResult,
@@ -936,6 +970,10 @@ host note: the {delegations} helpers of this reply ran one after another, not in
             return Some(LoopEnd { final_text: Some(if answer.trim().is_empty() || last_status != "SUCCEEDED" { format!("{answer}
 {note}").trim().to_string() } else { answer }), stop: None });
         }
+        // RC-5 (قِيس 2026-11-17، LONG-2): التكرار هو الاستدعاءات نفسها ونتائجها نفسها، كما تقول ملاحظته للوكيل.
+        let signature = format!("{call_signature}#{:016x}", std::hash::Hasher::finish(&results_seen));
+        *repeated = if last_signature.as_deref() == Some(signature.as_str()) { *repeated + 1 } else { 0 };
+        *last_signature = Some(signature);
         match *repeated {
             0 => {}
             1 => self.host_note(convo, scope, al::REPEAT_NOTE.to_string(), AuthorityClass::TrustedRuntimeFact),
@@ -1015,7 +1053,7 @@ host note: the {delegations} helpers of this reply ran one after another, not in
             return;
         }
         let mut rebuilt = LoopConversation::from_messages(rebuild(&log.events(&session_id)).messages);
-        if model.loop_mode() == Some(LoopMode::Text) {
+        if model.loop_mode() == LoopMode::Text {
             rebuilt.to_text_protocol();
         }
         *convo = rebuilt;
@@ -1027,7 +1065,7 @@ host note: the {delegations} helpers of this reply ran one after another, not in
     /// نداء تلخيص واحد بلا أدوات، محجوز من الميزانية. نصّ الملخّص، أو لا شيء إن تعذّر.
     fn summarise_once(&mut self, model: &dyn AgentModel, prompt: &str) -> Option<String> {
         let request = vec![polaris_host_providers::domain::ChatMessage::text(polaris_host_providers::domain::Role::User, prompt.to_string())];
-        let outcome = self.guarded_call(None, || model.loop_turn(al::SUMMARY_SYSTEM, &request, &[]));
+        let outcome = self.guarded_call(|| model.loop_turn(al::SUMMARY_SYSTEM, &request, &[]));
         self.flush_chat_spans(model, outcome.as_ref().ok().map(|t| (t.input_tokens, t.output_tokens)));
         match outcome {
             Ok(t) if !strip_reasoning(&t.text).trim().is_empty() => {
@@ -1143,7 +1181,9 @@ host note: the {delegations} helpers of this reply ran one after another, not in
         if require_human {
             self.security("RULE_OF_TWO", Some(task), format!("{tool_id} after untrusted input with sensitive data in reach: a human decides"));
         }
-        let request = ToolRequest { skill_id: String::new(), tool_id: tool_id.to_string(), arguments, reason: String::new(), expected_effect: Vec::new(), expected_output: String::new(), require_human };
+        // الأداة تُستدعى تحت المهارة التي تعرضها (الافتراضية أولًا)؛ بلا مطابقة تأخذ الافتراضية عند الوسيط.
+        let skill_id = self.tools.as_ref().and_then(|b| loop_skills(b.as_ref()).into_iter().find(|s| b.tools_for(s).iter().any(|t| t == tool_id))).unwrap_or_default();
+        let request = ToolRequest { skill_id, tool_id: tool_id.to_string(), arguments, reason: String::new(), expected_effect: Vec::new(), expected_output: String::new(), require_human };
         let before = self.tool_decisions.len();
         self.run_tool_requests(task, agent_id, std::slice::from_ref(&request));
         let Some(decision) = self.tool_decisions.get(before).cloned() else {
@@ -1152,6 +1192,10 @@ host note: the {delegations} helpers of this reply ran one after another, not in
         };
         if decision.status == "SUCCEEDED" && rule_of_two::brings_untrusted(tool_id, traits) {
             self.rule_of_two.untrusted_input = true;
+        }
+        // [B] بالفعل: أداة تصل بيانات حسّاسة نجحت، فصارت تلك البيانات في السياق.
+        if decision.status == "SUCCEEDED" && rule_of_two::touches_sensitive(tool_id, traits) {
+            self.rule_of_two.sensitive_data = true;
         }
         // قيمة الكناري حُجبت في `run_tool_requests` (PHASE-11) قبل أن تصل هنا.
         let mut rendered = al::render_result_capped(&decision.status, decision.denial_reason.as_deref(), &decision.summary, decision.observation.as_deref(), self.result_cap);
@@ -1260,13 +1304,19 @@ host note: the {delegations} helpers of this reply ran one after another, not in
                 continue;
             }
             let said = step.get("status").and_then(Value::as_str).unwrap_or("pending");
+            // من jcode (MIT): خطوة لا تتقدّم إلا بالمستخدم تُعلَن «محجوبة» بسببها، فلا يعيدها حارس الخطة عملًا مفتوحًا.
+            let blocked_reason: Option<String> = (said == "blocked").then(|| step.get("reason").and_then(Value::as_str).unwrap_or("the agent gave no reason").trim().chars().take(300).collect());
             seen = i + 1;
             if let Some(id) = self.loop_plan.get(i).cloned() {
                 let state = match said {
                     "completed" => self.done_state(&id),
                     "in_progress" => TaskState::Running,
+                    "blocked" => TaskState::Blocked,
                     _ => TaskState::Pending,
                 };
+                if let Some(reason) = &blocked_reason {
+                    self.graph.note_failure(&id, reason);
+                }
                 let before = self.graph.get(&id).map(|n| n.state);
                 self.graph.set_title(&id, &title);
                 if before != Some(state) {
@@ -1285,6 +1335,7 @@ host note: the {delegations} helpers of this reply ran one after another, not in
             let state = match said {
                 "completed" => TaskState::UnverifiedDone,
                 "in_progress" => TaskState::Running,
+                "blocked" => TaskState::Blocked,
                 _ => TaskState::Pending,
             };
             let mut node = TaskNode::new(id.clone(), &self.mission.mission_id, title.clone(), title.clone(), TaskType::Build);
@@ -1301,6 +1352,9 @@ host note: the {delegations} helpers of this reply ran one after another, not in
             };
             if self.graph.apply_mutation(&mutation, self.mission.budget.max_tasks).is_err() {
                 break;
+            }
+            if let Some(reason) = &blocked_reason {
+                self.graph.note_failure(&id, reason);
             }
             self.loop_plan.push(id);
             if state == TaskState::Running {
@@ -1341,6 +1395,19 @@ host note: the {delegations} helpers of this reply ran one after another, not in
             ),
             None,
         )
+    }
+
+    /// RC-2: خطوات الخطة التي لم تنتهِ (معلّقة أو جارية)، بعناوينها.
+    fn open_plan_steps(&self) -> Vec<String> {
+        self.loop_plan.iter().filter_map(|id| self.graph.get(id)).filter(|n| matches!(n.state, TaskState::Pending | TaskState::Running)).map(|n| n.title.clone()).collect()
+    }
+
+    /// RC-1: مقياس التقدّم: خطوات خطة نجحت بأداة، وعدد ملفات المساحة.
+    fn progress_mark(&self) -> lh::ProgressMark {
+        lh::ProgressMark {
+            succeeded_steps: self.loop_plan.iter().filter(|id| self.graph.get(id).is_some_and(|n| n.state == TaskState::Succeeded)).count(),
+            workspace_files: self.probe.as_ref().map(|p| p.workspace_files(&self.mission.mission_id).len()).unwrap_or(0),
+        }
     }
 
     fn set_loop_title(&mut self, title: String) {
@@ -1605,14 +1672,13 @@ host note: the {delegations} helpers of this reply ran one after another, not in
                     Some(end) => branch.end = Some(end),
                     None => {
                         // خادم رفض الاستدعاء الأصيل: تحويل الصيغة قبل النداء، كما يفعل النداء المحروس قبل كل محاولة.
-                        if let Some(now) = model.loop_mode() {
-                            if now != run.mode {
-                                if now == LoopMode::Text {
-                                    run.convo.to_text_protocol();
-                                }
-                                run.mode = now;
-                                run.system = system_for(&run.today, now, &run.tools, run.brief.as_deref(), run.candidates.as_deref(), true, run.profile.as_deref());
+                        let now = model.loop_mode();
+                        if now != run.mode {
+                            if now == LoopMode::Text {
+                                run.convo.to_text_protocol();
                             }
+                            run.mode = now;
+                            run.system = system_for(&run.today, now, &run.tools, run.brief.as_deref(), run.candidates.as_deref(), true, run.profile.as_deref());
                         }
                         ready.push(k);
                     }
@@ -1678,7 +1744,7 @@ host note: the {delegations} helpers of this reply ran one after another, not in
             work.push(format!("Tool calls that succeeded, measured by POLARIS:\n- {}", done.join("\n- ")));
         }
         model.note_review_input(root, &ReviewInput { objective: self.mission.objective.clone(), work, files: files.into_iter().take(60).collect() });
-        let result = self.guarded_call(None, || model.review(AgentRole::Reviewer, root));
+        let result = self.guarded_call(|| model.review(AgentRole::Reviewer, root));
         self.flush_chat_spans(model, result.as_ref().ok().map(|r| (r.input_tokens, r.output_tokens)));
         let result = result?;
         self.budget.settle_model_call(result.input_tokens, result.output_tokens).map_err(StopReason::BudgetExhausted)?;
@@ -1702,6 +1768,33 @@ host note: the {delegations} helpers of this reply ran one after another, not in
         });
         let revise = matches!(result.verdict, ReviewVerdict::Revise | ReviewVerdict::Reject) && !result.notes.trim().is_empty();
         Ok((revise && self.budget.reserve_review_round().is_ok()).then_some(result.notes))
+    }
+
+    /// أعداد الردّ النهائي التي لا توجد في أيّ مصدر مقيس (DEF-15). المصادر: الملفات المسلَّمة تحت outputs/ (لا تقارير الوكلاء
+    /// الداخلية تحت outputs/agents/)، وآخر ناتج Python ناجح وحده (توليد سابق أُعيد لا يشهد لرقم)، ونتائج الأدوات الأخرى عدا تقارير
+    /// المساعدين (نصّ نموذج آخر غير محقَّق)، وطلب المستخدم. بلا ملف مسلَّم لا مقارنة: الجواب بلا مخرجات يحكمه غير هذا.
+    fn unsupported_figures(&self, answer: &str, convo: &al::LoopConversation) -> Vec<String> {
+        let Some(probe) = self.probe.as_ref() else { return Vec::new() };
+        let mission = &self.mission.mission_id;
+        let delivered: Vec<String> = probe
+            .workspace_files(mission)
+            .into_iter()
+            .filter(|p| p.starts_with("outputs/") && !p.starts_with("outputs/agents/"))
+            .take(20)
+            .filter_map(|p| probe.file_text(mission, &p))
+            .collect();
+        if delivered.is_empty() {
+            return Vec::new();
+        }
+        let tool_texts: Vec<&str> = convo.messages().iter().filter(|m| m.role == polaris_host_providers::domain::Role::Tool).map(|m| m.text.as_str()).collect();
+        let is_python = |t: &str| t.contains("PYTHON run ");
+        let mut sources = delivered;
+        sources.push(self.mission.objective.clone());
+        sources.extend(tool_texts.iter().filter(|t| !is_python(t) && !t.contains("another agent's output")).map(|t| t.to_string()));
+        if let Some(last) = tool_texts.iter().rev().find(|t| t.contains("PYTHON run SUCCEEDED")) {
+            sources.push(last.to_string());
+        }
+        al::unsupported_numbers(answer, &sources)
     }
 
     /// هل رُفض شيء عند حدّ أمان أو سياسة أو بقرار إنسان؟ حينها لا يُعاد الوكيل إلى العمل لمخرَج غائب: الإعادة تدعو إلى طلب ما رُفض.
@@ -1804,3 +1897,13 @@ host note: the {delegations} helpers of this reply ran one after another, not in
     }
 }
 
+/// المهارات التي تعرض الحلقة أدواتها: الافتراضية، ثم مهارات التكامل المفعّلة.
+fn loop_skills(broker: &dyn crate::p03::port::ToolBroker) -> Vec<String> {
+    let mut skills: Vec<String> = broker.default_skill().into_iter().collect();
+    for skill in broker.integration_skills() {
+        if !skills.contains(&skill) {
+            skills.push(skill);
+        }
+    }
+    skills
+}

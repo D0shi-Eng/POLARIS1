@@ -3,12 +3,11 @@
 // كل اختبار هنا يقيس المسار الحقيقي بمهمّة ووكيل وبوابة: صفحة ويب حقيقية على الحلقة
 // المحلية (TEST FIXTURE) يُمحى أثرها من السجلّ حين يُطفأ حفظ السجلّ، ونتيجة موصل لا تصير
 // ذاكرة حين يُطفأ ذلك، ووثيقة تشخيص يتغيّر ما فيها بمستوى التفصيل، وملاحظات شاشة تُمحى
-// عند نهاية المهمّة.
+// عند نهاية المهمّة. على حلقة الوكيل (المرحلة 2، 2026-11-17): النموذج يستدعي أداته أصيلًا، والبوابة حقيقية.
 
 mod p06_support;
 
-use std::time::Duration;
-
+use p06_support::loop_fx::{call, loop_model, say};
 use p06_support::support::{handler, MockServer, Recorded, Reply};
 use p06_support::{build_full, build_with, connector_fixture, Harness};
 use polaris_host_core::p05::browser::url_policy::NavigationPolicy;
@@ -19,10 +18,6 @@ fn tag(body: &str, name: &str) -> String {
     body.find(&open)
         .and_then(|at| body[at + open.len()..].find("]]").map(|end| body[at + open.len()..at + open.len() + end].to_string()))
         .unwrap_or_default()
-}
-
-fn tool(skill: &str, tool: &str, arguments: Value) -> Value {
-    json!({ "skill_id": skill, "tool_id": tool, "arguments": arguments, "reason": "the step needs it", "expected_effect": [], "expected_output": "a measurement" })
 }
 
 fn page(status: u16, body: &str) -> Reply {
@@ -39,34 +34,18 @@ fn web_fixture() -> MockServer {
     }))
 }
 
-/// تجهيزة نموذج: مهمّة من خطوة واحدة تقترح أداة واحدة بحسب السيناريو.
+/// الاسم الذي تعرض به الحلقة أداة موصل (`loop_tool_name`).
+fn connector_tool(connector: &str, operation: &str) -> String {
+    format!("connector:{connector}:{operation}").chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).take(64).collect()
+}
+
+/// نموذج حلقة: نداء أداة واحد بحسب السيناريو، ثم ردّ.
 fn model_fixture() -> MockServer {
-    MockServer::start(handler(|r: &Recorded| match r.path.as_str() {
-        "/api/v0/models" => Reply::Json(200, json!({ "data": [ { "id": "fixture-chat", "type": "llm", "arch": "fixture", "state": "loaded", "max_context_length": 32768 } ] }).to_string()),
-        "/v1/models" => Reply::Json(200, json!({ "data": [ { "id": "fixture-chat" } ] }).to_string()),
-        "/v1/chat/completions" => {
-            let scenario = tag(&r.body, "FX");
-            let content = if r.body.contains("local_key") {
-                json!({ "tasks": [ { "local_key": "only", "title": "step only", "objective": "carry out the step named only", "task_type": "RESEARCH", "depends_on": [], "dependency_kind": "REQUIRES_SUCCESS", "recommended_role": "RESEARCHER" } ] }).to_string()
-            } else if r.body.contains("output_summary") {
-                let tools = match scenario.as_str() {
-                    "PWEB" => vec![tool("polaris.skill.web-browse", "polaris.web.navigate", json!({ "url": format!("{}/normal", tag(&r.body, "WEB")) }))],
-                    "PREAD" => vec![tool("polaris.skill.connector-operator", &format!("connector:{}:items.get", tag(&r.body, "CONN")), json!({ "item_id": "item-1" }))],
-                    _ => vec![],
-                };
-                json!({ "output_summary": "the step is done", "claims": [], "evidence": [], "tools": tools, "failed": false }).to_string()
-            } else {
-                json!({ "verdict": "ACCEPT", "notes": "fine" }).to_string()
-            };
-            let parts = vec![
-                format!("data: {}\n\n", json!({ "id": "c", "choices": [ { "delta": { "content": content } } ] })),
-                format!("data: {}\n\n", json!({ "id": "c", "choices": [ { "delta": {}, "finish_reason": "stop" } ], "usage": { "prompt_tokens": 50, "completion_tokens": 20 } })),
-                "data: [DONE]\n\n".to_string(),
-            ];
-            Reply::Stream { content_type: "text/event-stream", parts, gap: Duration::ZERO }
-        }
-        _ => Reply::Json(404, "{}".into()),
-    }))
+    loop_model(|r: &Recorded, results| match (tag(&r.body, "FX").as_str(), results) {
+        ("PWEB", 0) => call("browser_open", json!({ "url": format!("{}/normal", tag(&r.body, "WEB")) })),
+        ("PREAD", 0) => call(&connector_tool(&tag(&r.body, "CONN"), "items.get"), json!({ "item_id": "item-1" })),
+        _ => say("The step is done."),
+    })
 }
 
 fn mission(h: &Harness, scenario: &str, extra: &str) -> String {

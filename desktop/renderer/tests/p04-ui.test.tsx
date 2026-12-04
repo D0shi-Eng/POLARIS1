@@ -19,6 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { AppRoot } from "../src/app/AppRoot";
 import { PHASE04_IPC_REGISTRY } from "../src/generated/contract-bundle";
 import { DesktopIpcClient } from "../src/ipc/client";
+import { Phase03Client } from "../src/ipc/p03-client";
 import { Phase04Client } from "../src/ipc/p04-client";
 import { PHASE04_OPERATIONS } from "../src/ipc/operations";
 import { CATALOGS } from "../src/localization/catalog";
@@ -44,7 +45,7 @@ async function settle(rounds = 5): Promise<void> {
   }
 }
 
-async function mount(path: string, options: FakePhase04Options = {}): Promise<Mounted> {
+async function mount(path: string, options: FakePhase04Options = {}, withMissions = false): Promise<Mounted> {
   const container = resetDocument();
   const root: Root = createRoot(container);
   const location = memoryLocation(path);
@@ -52,7 +53,7 @@ async function mount(path: string, options: FakePhase04Options = {}): Promise<Mo
   const client = new DesktopIpcClient({ transport, identity: IDENTITY });
   const api = new Phase04Client({ transport, identity: IDENTITY });
   await act(async () => {
-    root.render(<AppRoot client={client} phase04={api} location={location} />);
+    root.render(<AppRoot client={client} phase04={api} location={location} {...(withMissions ? { phase03: new Phase03Client({ transport, identity: IDENTITY }) } : {})} />);
   });
   await settle();
   return { location, log, unmount: () => act(() => root.unmount()) };
@@ -449,3 +450,26 @@ test("P04-UI-080 the presenters describe what happened without softening a refus
   assert.ok(short.length < 64 && short.startsWith("aaaaaaaa") && short.endsWith("bbbbbbbb"), short);
   assert.equal(shortDigest("abc"), "abc");
 });
+
+// DEF-36 (تدقيق 2026-10-29، بقيّته 2026-11-17): قرار من شاشة النشاط كان يُسجَّل ولا يستأنف المهمّة، فتبقى «تنتظر موافقة» بلا بطاقة.
+// المنح والرفض كلاهما يستأنفان المهمّة المرتبطة، كما في مساحة المهمّة: الرفض يصل الوكيل نتيجةً فيكمل بدونه.
+for (const decision of ["deny", "grant"] as const) {
+  test(`P04-UI-053 a ${decision} from the Activity screen resumes the bound mission`, async () => {
+    const mounted = await mount("/activity", {}, true);
+    const translator = createTranslator("en");
+    await act(async () => {
+      requireButton(translator.t("activity.tab.approvals")).click();
+    });
+    await settle();
+    await act(async () => {
+      requireButton(`${translator.t(`approvals.action.${decision}`)} ${P04_IDS.TOOL_NOTE}`).click();
+    });
+    await settle();
+    const responded = mounted.log.operations.lastIndexOf("tool.approval.respond");
+    const started = mounted.log.operations.lastIndexOf("mission.start");
+    assert.ok(responded >= 0, "tool.approval.respond was never sent");
+    assert.ok(started > responded, `the mission was not resumed after the decision: ${mounted.log.operations.join(", ")}`);
+    assert.equal(mounted.log.payloads[started]?.["mission_id"], P04_IDS.MISSION);
+    mounted.unmount();
+  });
+}

@@ -79,10 +79,7 @@ pub struct Phase03 {
     /// عرض الأدوات بالاستدعاء الأصيل للمهامّ التالية (خطة 2026-10-05، B3). مفعَّل افتراضيًّا؛ إيقافه يُبقي
     /// العقد النصّي وحده، ويُستعمل للقياس المقارن على المهمّة نفسها.
     native_tool_calls: std::sync::atomic::AtomicBool,
-    /// سجلّ محادثة واحد للمهمّة (خطة 2026-10-06، C2). مطفأ حتى يُقاس.
-    mission_thread: std::sync::atomic::AtomicBool,
     /// حلقة الوكيل لمهامّ المحادثة (ADR-039). تعمل افتراضًا؛ إطفاؤها يعيد مسار الرسم للقياس المقارن على المهامّ نفسها.
-    agent_loop: std::sync::atomic::AtomicBool,
     /// W-1 (2026-10-27): التوجيه الضمني. مشغَّل افتراضيًّا منذ DEF-18 (2026-11-12)؛ يطفئه `POLARIS_IMPLICIT_ROUTE=0` عند الإنشاء أو `set_implicit_route(false)`.
     implicit_route: std::sync::atomic::AtomicBool,
     /// RW-A (2026-10-27): حقائق الملفات التي كتبها المفوَّض في نتيجة التفويض. مطفأ افتراضيًّا؛ `POLARIS_DELIVERABLE_FACTS=1`.
@@ -231,8 +228,6 @@ impl Phase03 {
             image_source: OnceLock::new(),
             conversations: OnceLock::new(),
             native_tool_calls: std::sync::atomic::AtomicBool::new(true),
-            mission_thread: std::sync::atomic::AtomicBool::new(false),
-            agent_loop: std::sync::atomic::AtomicBool::new(true),
             // DEF-18 (2026-11-12): الافتراضي مشغَّل. `POLARIS_IMPLICIT_ROUTE=0` يعيد الرفض قبل القرار.
             implicit_route: std::sync::atomic::AtomicBool::new(std::env::var("POLARIS_IMPLICIT_ROUTE").map_or(true, |v| v != "0")),
             deliverable_facts: std::sync::atomic::AtomicBool::new(std::env::var("POLARIS_DELIVERABLE_FACTS").is_ok_and(|v| v == "1")),
@@ -325,11 +320,6 @@ impl Phase03 {
         self.native_tool_calls.store(enabled, std::sync::atomic::Ordering::SeqCst);
     }
 
-    /// يفعّل سجلّ المحادثة الواحد للمهامّ التي تبدأ بعده، أو يوقفه. لا يغيّر مهمّة جارية.
-    pub fn set_agent_loop(&self, enabled: bool) {
-        self.agent_loop.store(enabled, std::sync::atomic::Ordering::SeqCst);
-    }
-
     /// W-1: يشغّل التوجيه الضمني للمهامّ التي تبدأ بعده أو يطفئه. لا يغيّر مهمّة جارية.
     pub fn set_implicit_route(&self, enabled: bool) {
         self.implicit_route.store(enabled, std::sync::atomic::Ordering::SeqCst);
@@ -343,10 +333,6 @@ impl Phase03 {
     /// RW-B: يشغّل ملاحظة الكتابة المكرّرة للمهامّ التي تبدأ بعده أو يطفئه.
     pub fn set_rewrite_note(&self, enabled: bool) {
         self.rewrite_note.store(enabled, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    pub fn set_mission_thread(&self, enabled: bool) {
-        self.mission_thread.store(enabled, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// يربط منفذ اختيار النموذج لكل مهمّة (Phase-08). مرة واحدة؛ الربط الثاني يُهمل.
@@ -486,7 +472,6 @@ impl Phase03 {
         binding.project_id = project_id.clone();
         binding.context_source_ids = self.context_sources_for(project_id.as_deref());
         binding.native_tools = self.native_tool_calls.load(std::sync::atomic::Ordering::SeqCst);
-        binding.mission_thread = self.mission_thread.load(std::sync::atomic::Ordering::SeqCst);
         if let Some(model_id) = self.model_preferences.get().and_then(|p| p.model_for(mission_id)) {
             binding.routing_mode = crate::p02::routing::RoutingMode::Manual;
             binding.model_id = Some(model_id);
@@ -533,33 +518,30 @@ impl Phase03 {
         if mission.state == MissionState::Created && mission.started_at.is_none() {
             mission.started_at = Some(self.clock.now());
         }
-        let mut runtime = MissionRuntime::new(mission, self.clock.clone(), AgentRegistry::builtin())
+        let mut runtime = MissionRuntime::new(mission, self.clock.clone())
             .with_cancel(run.token.clone())
             .with_gate(run.gate.clone());
         if let Some(probe) = self.contract_probe.get().cloned() {
             runtime = runtime.with_contract_probe(probe);
         }
         runtime = runtime.resume_from(&existing);
-        // المحادثة (مسار المنتج): ردّ على المستخدم، وخبرة المتخصّصين للعُقد. مسارات Phase-03..07 المغلقة
-        // لا تتغيّر موجّهاتها.
-        if self.conversations.get().is_some_and(|c| c.is_conversation(mission_id)) {
-            let pinned = self.model_preferences.get().and_then(|p| p.specialist_for(mission_id));
-            let profile = self.model_preferences.get().and_then(|p| p.user_profile());
-            if let Some(policy) = self.conversations.get() {
-                runtime = runtime.with_notes(policy.clone());
-            }
-            runtime = runtime
-                .with_user_profile(profile)
-                .with_reply()
-                .with_specialists(crate::p03::specialist::SpecialistCatalog::builtin(), pinned)
-                // المتخصّص المثبَّت يعمل وكيلًا بتعريفه، والمنسّق يفوّض إلى وكيل بمعرّفه (القسم 6).
-                .with_agents(crate::p03::agents::AgentDirectory::builtin())
-                .with_agent_memory(self.agent_memory.clone())
-                .with_agent_loop(self.agent_loop.load(std::sync::atomic::Ordering::SeqCst))
-                .with_implicit_route(self.implicit_route.load(std::sync::atomic::Ordering::SeqCst))
-                .with_deliverable_facts(self.deliverable_facts.load(std::sync::atomic::Ordering::SeqCst))
-                .with_rewrite_note(self.rewrite_note.load(std::sync::atomic::Ordering::SeqCst));
+        // كل مهمّة تعمل بحلقة الوكيل نفسها، محادثةً كانت أو مجدولة أو منشأة مباشرة: ردّ على المستخدم، وخبرة المتخصّصين،
+        // والتفويض. ما يخصّ المحادثة وحدها هو سجلّها (الأدوار السابقة والرسائل المنتظرة).
+        if let Some(policy) = self.conversations.get().filter(|c| c.is_conversation(mission_id)) {
+            runtime = runtime.with_notes(policy.clone());
         }
+        let pinned = self.model_preferences.get().and_then(|p| p.specialist_for(mission_id));
+        let profile = self.model_preferences.get().and_then(|p| p.user_profile());
+        runtime = runtime
+            .with_user_profile(profile)
+            .with_reply()
+            .with_specialists(crate::p03::specialist::SpecialistCatalog::builtin(), pinned)
+            // المتخصّص المثبَّت يعمل وكيلًا بتعريفه، والمنسّق يفوّض إلى وكيل بمعرّفه (القسم 6).
+            .with_agents(crate::p03::agents::AgentDirectory::builtin())
+            .with_agent_memory(self.agent_memory.clone())
+            .with_implicit_route(self.implicit_route.load(std::sync::atomic::Ordering::SeqCst))
+            .with_deliverable_facts(self.deliverable_facts.load(std::sync::atomic::Ordering::SeqCst))
+            .with_rewrite_note(self.rewrite_note.load(std::sync::atomic::Ordering::SeqCst));
         if let Some(source) = self.trusted_evidence.clone() {
             runtime = runtime.with_trusted_evidence(source);
         }
@@ -579,10 +561,27 @@ impl Phase03 {
         // الحالة حُسمت داخل التشغيل عند بوّابة الإلغاء؛ التسجيل يبقى حتى يُحفظ ما حُسم، فلا
         // يكتب مسار «لا تشغيل» حالةً ثانية بجوار هذا الحفظ.
         let executed = runtime.snapshot();
-        let saved = self.repository.save(&executed);
+        // قِيس 2026-11-17 (CMP-REACT أصليًّا): فشل الحفظ النهائي ترك المهمّة RUNNING إلى الأبد بلا سبب ولا أثر. الحفظ يُعاد مرة بعد
+        // مهلة قصيرة (عطل عابر كقفل القاعدة)، وإن فشل تُسجَّل المهمّة FAILED بسبب التخزين بتحديث صغير، ويُكتب أثر في التدقيق.
+        let mut saved = self.repository.save(&executed);
+        if matches!(saved, Err(StorageError::Query(_)) | Err(StorageError::Open(_))) {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            saved = self.repository.save(&executed);
+        }
         self.cancellation.end(mission_id);
-        // فشل الحفظ صنف مستقل (عطل تخزين)، لا يتنكّر في حالة FAILED عادية.
-        saved.map_err(storage_error)?;
+        if let Err(error) = saved {
+            let detail: String = format!("{error}").chars().take(300).collect();
+            let reason = format!("STORAGE: the final state of this mission could not be saved ({detail})");
+            let marked = self.repository.mark_failed(mission_id, &reason, &self.clock.now()).unwrap_or(false);
+            self.record_audit(
+                AuditEventType::MissionFailed,
+                mission_id,
+                AuditOutcome::Failure,
+                serde_json::json!({ "stage": "FINAL_SAVE", "error": detail, "intended_state": executed.mission.state.as_str(), "marked_failed": marked }),
+            );
+            // فشل الحفظ صنف مستقل (عطل تخزين)، لا يتنكّر في حالة FAILED عادية.
+            return Err(storage_error(error));
+        }
         // المراقب يُبلَّغ بعد الحفظ: ما يبنيه (ذاكرة حلقة، إغلاق جلسة) يقوم على ما حُفظ فعلًا.
         if let Some(observer) = &self.observer {
             let history = self.contract_probe.get().map(|p| p.tool_history(mission_id)).unwrap_or_default();

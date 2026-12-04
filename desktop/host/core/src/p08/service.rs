@@ -270,6 +270,16 @@ impl Phase08 {
             refused_registrations.extend(config.phase04.register_composite(Vec::new(), skill)?);
         }
         config.phase04.prefer_skill(SKILL_AGENTIC_WORK);
+        // المرحلة 2 (2026-11-17): أدوات الموصلات وسطح المكتب وMCP مسجَّلة تحت مهاراتها، فتعرضها الحلقة بجانب الافتراضية
+        // (مجموعات مؤجَّلة)، وتستدعي كل أداة تحت مهارتها؛ البوابة تحكم القدرة والسياسة والموافقة كما هي.
+        // أدوات المتصفّح النصّي (نقر وكتابة وتنزيل) تُعرض حين لا محرّك متصفّح حقيقي: أدوات المحرّك أولًا فتغلب باسمها المشترك.
+        config.phase04.set_integration_skills(&[
+            crate::p06::connector::tool::SKILL_CONNECTORS,
+            crate::p05::skill::SKILL_DESKTOP,
+            crate::p05::skill::SKILL_WEB_BROWSE,
+            crate::p05::skill::SKILL_WEB_TRANSFER,
+            crate::p04::skill::SKILL_EXTERNAL_TOOLING,
+        ]);
         Ok(Self {
             execution,
             artifacts,

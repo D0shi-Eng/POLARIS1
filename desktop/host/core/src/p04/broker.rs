@@ -39,6 +39,10 @@ impl ToolBroker for MissionToolBroker {
         self.phase04.tools_for_skill(skill_id)
     }
 
+    fn integration_skills(&self) -> Vec<String> {
+        self.phase04.integration_skills()
+    }
+
     fn invoke(&self, task_id: &str, agent_id: &str, request: &ToolRequest) -> ToolDecision {
         let Ok(mut session) = self.session.lock() else {
             // قفل مسموم لا يُترجم إلى تنفيذ: الفشل هنا رفض، لا «نفّذ على أي حال».

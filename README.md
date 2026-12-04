@@ -94,8 +94,7 @@ APIs), `maint` and `harness` (maintenance and measurement).
 | `jsdom` | 25.0.1 (UI tests) |
 
 **Contracts (`contracts`)** — JSON Schemas for every IPC request, result and audit event, with
-generated TypeScript types and 678 positive/negative fixture tests. **Runtime (`runtime`)** —
-TypeScript reference implementation of the mission state machine and evidence rules.
+generated TypeScript types and 678 positive/negative fixture tests.
 
 ## Build and run
 
@@ -298,9 +297,7 @@ flowchart LR
 contracts/          JSON Schemas, generated types, fixtures and contract tests
 desktop/host/       Rust workspace: core, app, providers, win, maint, harness
 desktop/renderer/   React UI, localization (ar/en), UI tests
-runtime/            TypeScript mission/evidence reference runtime and tests
-tests/              Cross-cutting confinement and walking-skeleton tests
-tools/              Generators and conformance scripts used by the tests
+tools/              Catalog, provider and CSS generators; pre-release secret scan and notices (`tools/repo-checks`)
 docs/               ADRs, architecture, public guides (ar/en)
 ```
 

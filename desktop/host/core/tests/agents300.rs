@@ -14,7 +14,6 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
-use polaris_host_core::p03::agent::AgentRegistry;
 use polaris_host_core::p03::agents::eval::{cases_for, suite_digest, CaseKind, EvalCase, RunPath, EVAL_SUITE_VERSION};
 use polaris_host_core::p03::agents::grader::conforming_report;
 use polaris_host_core::p03::agents::memory::{AgentMemoryPort, AgentMemoryRecord, MemoryAgentMemory};
@@ -67,12 +66,11 @@ fn runtime(world: &World, objective: &str, memory: Arc<MemoryAgentMemory>, pinne
         }),
         world: world.clone(),
     };
-    MissionRuntime::new(s2_support::mission(objective), RuntimeClock::deterministic(), AgentRegistry::builtin())
+    MissionRuntime::new(s2_support::mission(objective), RuntimeClock::deterministic())
         .with_transient_policy(TransientPolicy::immediate(2, 6))
         .with_tools(Arc::new(broker))
         .with_contract_probe(Arc::new(AgentsProbe { world: world.clone() }))
         .with_reply()
-        .with_agent_loop(true)
         .with_specialists(SpecialistCatalog::builtin(), pinned)
         .with_agents(AgentDirectory::builtin())
         .with_agent_memory(memory)

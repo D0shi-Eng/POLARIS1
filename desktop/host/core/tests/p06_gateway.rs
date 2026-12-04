@@ -38,7 +38,7 @@ fn p06_every_phase06_operation_answers_through_the_real_gateway_with_a_schema_va
     h.ok("pricing.remove", json!({ "pricing_id": price["entry"]["entry"]["pricing_id"] }));
     h.ok("config.set", json!({ "layer": "USER", "key": "privacy.persist_memory", "value": true }));
     h.ok("config.reset", json!({ "layer": "USER", "key": "privacy.persist_memory" }));
-    let imported = h.ok("connector.openapi.import", json!({ "spec": include_str!("../../../../tools/p06-conformance/p06-openapi-fixture.json") }));
+    let imported = h.ok("connector.openapi.import", json!({ "spec": include_str!("fixtures/openapi-fixture.json") }));
     let ids: Vec<String> = imported["operations"].as_array().unwrap().iter().map(|o| o["operation_id"].as_str().unwrap().to_string()).collect();
     assert!(!ids.is_empty());
     let approved = h.ok(

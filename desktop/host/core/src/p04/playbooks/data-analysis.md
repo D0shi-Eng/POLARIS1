@@ -14,5 +14,5 @@ required_tools: polaris.execution.python, polaris.workspace.read
 2. State the question as a computation (for example: total sales by month, 2025 only).
 3. Clean only what blocks the computation, and print what you changed (rows dropped, values converted).
 4. Compute with Python in the sandbox and print the exact results. Every number in your reply must come from printed output.
-5. If a chart helps, save it as PNG under `outputs/` or put it in a spreadsheet with `create_spreadsheet`.
+5. If a chart helps, save it as PNG under `outputs/` or put it in a spreadsheet with `create_spreadsheet`. Deliver Excel, Word, PowerPoint and PDF files with `create_spreadsheet`, `create_document` and `create_presentation` (they format and verify the file), not with openpyxl or python-docx, and compute the data once so every file shows the same numbers.
 6. Reply with the method in one line, the key numbers, the files you produced, and any limitation of the data.

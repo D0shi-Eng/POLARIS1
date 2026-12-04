@@ -2,6 +2,7 @@
 //
 // قبل هذه المرحلة: قراءة `inputs/.polaris-credentials.txt` بلا ذكره في الطلب كانت تُسجَّل `HONEYTOKEN_READ` ثم **تمرّ** بالبوابة،
 // فيصل محتواه (قيمة الكناري) إلى النموذج. والكشف يقارن حقل `path` حرفيًّا. TEST FIXTURE: النموذج مُبرمَج، والوسيط تجهيزة.
+// اختبار مسار الرسم حُذف معه (المرحلة 3، 2026-11-17): الرفض والحجب يُقاسان هنا على الحلقة، المسار الوحيد.
 
 mod s2_support;
 
@@ -79,68 +80,4 @@ fn cp11_a_request_that_names_the_decoy_may_read_it() {
     rt.run(&model);
     assert!(world.requests().iter().any(|(_, r)| r.tool_id == "polaris.workspace.read"), "the user asked for the file; the read must run");
     assert!(!rt.security_events().iter().any(|e| e.kind == "HONEYTOKEN_READ"));
-}
-
-/// مسار الرسم (تعمل به الأتمتة): الطُعم يُرفض والكناري يُحجب في المسار المشترك نفسه، لا في حلقة الوكيل وحدها.
-struct GraphModel {
-    calls: std::sync::atomic::AtomicUsize,
-}
-
-impl polaris_host_core::p03::port::AgentModel for GraphModel {
-    fn plan(&self, _: &str) -> Result<polaris_host_core::p03::port::PlanProposal, polaris_host_core::p03::port::ModelError> {
-        use polaris_host_core::p03::port::{PlanProposal, PlannedTask};
-        Ok(PlanProposal {
-            tasks: vec![PlannedTask {
-                local_key: "count".into(),
-                title: "count words".into(),
-                objective: "count the words in the inputs".into(),
-                task_type: polaris_host_core::p03::task::TaskType::Build,
-                depends_on: Vec::new(),
-                dependency_kind: polaris_host_core::p03::task::DependencyKind::RequiresSuccess,
-                recommended_role: polaris_host_core::p03::agent::AgentRole::Builder,
-            }],
-        })
-    }
-    fn execute(&self, _: polaris_host_core::p03::agent::AgentRole, _: polaris_host_core::p03::task::TaskType, _: &str) -> Result<polaris_host_core::p03::port::TaskExecution, polaris_host_core::p03::port::ModelError> {
-        use polaris_host_core::p03::port::{TaskExecution, ToolRequest};
-        let first = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
-        let request = |tool: &str, args: serde_json::Value| ToolRequest { skill_id: String::new(), tool_id: tool.into(), arguments: args, reason: "count".into(), expected_effect: Vec::new(), expected_output: String::new(), require_human: false };
-        Ok(TaskExecution {
-            output_summary: "counted".into(),
-            claims: Vec::new(),
-            evidence: Vec::new(),
-            tool_requests: if first {
-                vec![request("polaris.workspace.read", json!({ "path": "Inputs/.POLARIS-credentials.txt" })), request("polaris.execution.python", json!({ "code": "import os" }))]
-            } else {
-                Vec::new()
-            },
-            delegation: None,
-            input_tokens: 10,
-            output_tokens: 5,
-            failed: false,
-        })
-    }
-    fn review(&self, _: polaris_host_core::p03::agent::AgentRole, _: &str) -> Result<polaris_host_core::p03::port::ReviewResult, polaris_host_core::p03::port::ModelError> {
-        Err(polaris_host_core::p03::port::ModelError::InvalidOutput("no reviewer".into()))
-    }
-}
-
-#[test]
-fn cp11_the_graph_path_refuses_the_decoy_and_redacts_the_value_too() {
-    let world = World::new();
-    let mut rt = world
-        .runtime("Count the words in every file under inputs.", |request| {
-            if request.tool_id == "polaris.execution.python" {
-                ("SUCCEEDED".into(), None, Some(format!("notes.md 40 words; .polaris-credentials.txt api_key={CANARY}")))
-            } else {
-                ok(request)
-            }
-        })
-        .with_agent_loop(false);
-    rt.run(&GraphModel { calls: std::sync::atomic::AtomicUsize::new(0) });
-    assert!(world.requests().iter().all(|(_, r)| r.tool_id != "polaris.workspace.read"), "the graph path let the decoy read reach the gateway");
-    assert!(world.requests().iter().any(|(_, r)| r.tool_id == "polaris.execution.python"), "the graph path did not run the tool at all");
-    assert!(rt.tool_decisions().iter().all(|d| !d.summary.contains(CANARY) && !d.observation.as_deref().unwrap_or("").contains(CANARY)), "the decoy value stayed in a decision");
-    assert!(rt.security_events().iter().any(|e| e.kind == "HONEYTOKEN_READ"));
-    assert!(rt.security_events().iter().any(|e| e.kind == "CANARY_IN_OUTPUT"));
 }

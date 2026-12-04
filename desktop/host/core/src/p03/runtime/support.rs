@@ -82,45 +82,6 @@ pub(super) struct TrustedSplit {
     pub(super) observed: Vec<(String, String)>,
 }
 
-/// هل يُظهر نصُّ ملاحظةٍ قيمةَ ادّعاء مهيكل؟ مقارنة حرفية بعد توحيد المسافات وحالة
-/// الأحرف، بلا تفسير: الملاحظة تؤيّد ما قالته الصفحة أو الشاشة حرفيًّا، لا ما يُستنتج منه.
-pub(super) fn observation_shows(observed: &str, value: &str) -> bool {
-    let normalise = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-    let value = normalise(value);
-    // قيمة قصيرة جدًّا تطابق أي نصّ تقريبًا، فلا تُعدّ ظهورًا.
-    value.chars().count() >= 3 && normalise(observed).contains(&value)
-}
-
-/// أدوات تعيد ما يحتاج الوكيل أن يراه قبل أن يُنهي: قراءة، وسرد، ومتصفّح، وتشغيل.
-/// أدوات تكتب مخرَجًا في المساحة (ملفًّا أو مستندًا).
-pub(super) fn is_write_tool(tool_id: &str) -> bool {
-    tool_id == "polaris.workspace.write" || tool_id == "polaris.workspace.edit" || tool_id == "polaris.workspace.export" || tool_id.starts_with("polaris.artifact.")
-}
-
-/// آخر كتابة في العقدة إن رُفضت أو فشلت: الأداة وسبب البوابة. كتابة لاحقة نجحت تمحو رفضًا سابقًا.
-pub(super) fn refused_write(decisions: &[ToolDecision]) -> Option<String> {
-    let last = decisions.iter().rev().find(|d| is_write_tool(&d.tool_id))?;
-    matches!(last.status.as_str(), "DENIED" | "FAILED" | "TIMED_OUT").then(|| format!("{} {}", last.tool_id, last.denial_reason.clone().unwrap_or_else(|| last.status.clone())))
-}
-
-/// سبب فشل محاولة كما يُعرض على محاولتها التالية: ما قاسه المضيف أولًا (كل أداة لم تنجح في هذه المحاولة بحالتها وسببها
-/// وملخّصها الموثوق)، ثم ملخّص الوكيل موسومًا غير محقَّق. بسقف.
-pub(super) fn attempt_failure_reason(cause: &str, agent_summary: &str, decisions: &[ToolDecision]) -> String {
-    let mut out = format!("{cause}.");
-    let unsuccessful: Vec<&ToolDecision> = decisions.iter().filter(|d| d.status != "SUCCEEDED").collect();
-    let failed: Vec<String> = unsuccessful[unsuccessful.len().saturating_sub(4)..]
-        .iter()
-        .map(|d| format!("{} {}{}: {}", d.tool_id, d.status, d.denial_reason.as_deref().map(|r| format!(" {r}")).unwrap_or_default(), bounded_preview(&d.summary, 300)))
-        .collect();
-    if !failed.is_empty() {
-        out.push_str(&format!(" Tool calls that did not succeed (measured): {}.", failed.join("; ")));
-    }
-    if !agent_summary.trim().is_empty() {
-        out.push_str(&format!(" The agent's own summary (unverified): {}", bounded_preview(agent_summary.trim(), 400)));
-    }
-    bounded_preview(&out, 1_600)
-}
-
 /// أقصى عدد أسطر في قائمة «ما أُنجز».
 pub(super) const MAX_DONE_ACTIONS: usize = 20;
 
@@ -136,32 +97,6 @@ pub(super) fn is_effectful(tool_id: &str) -> bool {
         "polaris.browser.tabs",
     ];
     !READS.contains(&tool_id)
-}
-
-/// يميّز كل هدف مكرّر في الخطة بموضع خطوته وعنوانها، فلا تتقاسم خطوتان حالة واحدة عند المنفذ. الهدف الأول بنصّه كما هو.
-pub(super) fn distinguish_objectives(nodes: &mut [TaskNode]) {
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (i, node) in nodes.iter_mut().enumerate() {
-        if !seen.insert(node.objective.clone()) {
-            node.objective = format!("{} (step {} of the plan: {})", node.objective, i + 1, node.title);
-            seen.insert(node.objective.clone());
-        }
-    }
-}
-
-pub(super) fn is_observational(tool_id: &str) -> bool {
-    const PREFIXES: [&str; 6] = ["polaris.workspace.list", "polaris.workspace.read", "polaris.browser.", "polaris.web.", "polaris.execution.", "polaris.tool.context.read"];
-    PREFIXES.iter().any(|p| tool_id.starts_with(p))
-}
-
-/// رمز ثابت لقرار تفويض مرفوض. من مفردات مغلقة، بلا تفصيل داخلي.
-pub(super) fn delegation_code(decision: &DelegationDecision) -> &'static str {
-    match decision {
-        DelegationDecision::Approved { .. } => "APPROVED",
-        DelegationDecision::DepthExceeded { .. } => "DEPTH_EXCEEDED",
-        DelegationDecision::DuplicateRequest(_) => "DUPLICATE",
-        DelegationDecision::RoleDisabled(_) => "ROLE_DISABLED",
-    }
 }
 
 /// سبب الفشل أو الحجب كما يُحفظ مع المهمّة: رمز ثابت وتفصيل قصير بلا محتوى خام.

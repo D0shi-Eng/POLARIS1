@@ -5,8 +5,12 @@
 
 use crate::domain::messages::{ChatMessage, InvocationSpec, ResponseFormat, Role};
 
-/// ما يُقال للأداة عن دورها: نموذج لغة خلف تطبيق آخر، بلا أدوات.
-pub const HOST_NOTE: &str = "You are the language model behind another application. The message you receive contains that application's system instructions and a conversation. Follow those instructions. You have no tools here: do not try to read files, run commands or browse. Reply with the assistant's next message as plain text only.";
+/// ما يُقال للأداة عن دورها: نموذج لغة خلف تطبيق آخر. أدواتها هي معطّلة، وأدوات التطبيق تُطلب بعقده النصّي.
+/// قِيس 2026-11-15: «لا أدوات لديك» مع صندوق القراءة فقط جعلا النموذج يرفض الكتابة ويدّعي أن مساحة العمل للقراءة فقط.
+pub const HOST_NOTE: &str = "You are the language model behind another application. The message you receive contains that application's system instructions and a conversation. Follow those instructions. Your own built-in tools are switched off: do not read files, run commands or browse by yourself. The application's own tools are different and they work: when its instructions describe a tool-call format, request a tool by writing exactly that format, and the application runs it and returns the result in the conversation. Any sandbox or read-only notice you see describes your own environment, not the application's workspace, so never tell the user that the workspace is read-only. Reply with the assistant's next message only.";
+
+/// تمهيد يسبق كل طلب، لأن Codex CLI لا يأخذ تعليمة نظام منفصلة: هو نصّ `HOST_NOTE` نفسه.
+const PREAMBLE: &str = HOST_NOTE;
 
 fn label(role: Role) -> &'static str {
     match role {
@@ -32,8 +36,8 @@ fn turn(out: &mut String, message: &ChatMessage) {
 
 /// المُوجِّه الكامل لطلب واحد.
 pub fn render(spec: &InvocationSpec) -> String {
-    let mut out = String::new();
-    if let Some(system) = spec.system.as_deref().filter(|s| !s.trim().is_empty()) {
+    let mut out = format!("<host_note>\n{PREAMBLE}\n</host_note>\n\n");
+    if let Some(system)= spec.system.as_deref().filter(|s| !s.trim().is_empty()) {
         out.push_str("<system_instructions>\n");
         out.push_str(system.trim_end());
         out.push_str("\n</system_instructions>\n\n");
@@ -92,5 +96,16 @@ mod tests {
         assert!(text.contains("(called tool read_file with arguments {\"path\":\"a.txt\"})"), "{text}");
         assert!(text.contains("[tool result]\ncontent of a"), "{text}");
         assert!(text.contains("single JSON object"), "{text}");
+    }
+
+    // قِيس 2026-11-15 على codex-cli:gpt-5.6-luna: المساعد كرّر «مساحة العمل للقراءة فقط» ثلاث مرات ولم يطلب أداة واحدة؛
+    // صندوق الأداة نفسها للقراءة فقط، و`HOST_NOTE` كان يقول «لا أدوات لديك». أدوات التطبيق شيء آخر يُطلب بعقده النصّي.
+    #[test]
+    fn the_model_is_told_the_application_tools_are_requested_through_its_format_and_the_sandbox_is_not_the_workspace() {
+        assert!(!HOST_NOTE.contains("You have no tools"), "{HOST_NOTE}");
+        for text in [HOST_NOTE.to_string(), render(&spec(vec![ChatMessage::text(Role::User, "اكتب ملفًا")], ResponseFormat::Text))] {
+            assert!(text.contains("application's own tools"), "{text}");
+            assert!(text.contains("not the application's workspace"), "{text}");
+        }
     }
 }

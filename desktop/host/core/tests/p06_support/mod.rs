@@ -9,6 +9,8 @@
 
 #[path = "../../../providers/tests/support/mod.rs"]
 pub mod support;
+#[path = "../p08_support/loop_fx.rs"]
+pub mod loop_fx;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -251,6 +253,7 @@ impl Harness {
         assert!(response.get("error").is_none(), "{operation} failed: {} / {:?}", response["error"], self.gateway.diagnostics().snapshot().last());
         response["result"].clone()
     }
+
 
     pub fn host(&self) -> &DesktopHost {
         self.gateway.host()

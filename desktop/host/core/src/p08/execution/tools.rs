@@ -150,6 +150,15 @@ fn outcome_of(result: &ExecutionResult, runs_tests: bool) -> Result<ToolOutcome,
     })
 }
 
+/// DEF-35 (Node): هل يستعمل الأمر أدوات Node (كلمة كاملة، بلا تمييز حالة)؟ `node_modules` و`nodes` و`npmrc` ليست منها.
+pub fn uses_node(command: &str) -> bool {
+    const TOOLS: [&str; 7] = ["node", "npm", "npx", "corepack", "pnpm", "yarn", "vite"];
+    command.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')).any(|word| {
+        let bare = word.trim_end_matches(".cmd").trim_end_matches(".exe").trim_end_matches(".CMD").trim_end_matches(".EXE");
+        TOOLS.iter().any(|t| bare.eq_ignore_ascii_case(t))
+    })
+}
+
 /// `polaris.execution.command`: سكربت PowerShell داخل الصندوق.
 pub struct CommandTool {
     pub service: Arc<ExecutionService>,
@@ -169,7 +178,7 @@ impl ToolAdapter for CommandTool {
         descriptor(
             TOOL_COMMAND,
             "Run a PowerShell command in the sandbox",
-            "Runs a Windows PowerShell script inside the mission's sandbox (AppContainer + Job Object), without network. The current location is the mission workspace (relative paths such as outputs\\report.txt resolve inside it; $W holds its absolute path). Arguments: command (string), optional timeout_seconds (1-900), optional working_directory (relative), optional network (boolean; needs approval). Returns exit code, stdout and stderr.",
+            "Runs a Windows PowerShell script inside the mission's sandbox (AppContainer + Job Object), without network. The current location is the mission workspace (relative paths such as outputs\\report.txt resolve inside it; $W holds its absolute path). Arguments: command (string), optional timeout_seconds (1-900), optional working_directory (relative), optional network (boolean; needs approval). Node.js (node, npm, npx) is available when it is installed on this computer; npm keeps its cache inside the workspace, npm install needs network: true (approval), and install scripts do not run. Inside the sandbox a Node program cannot start a child process with piped output (it fails at once with EPERM), so tools that run a helper process (esbuild, and Vite 7 or older) cannot build here: use Vite 8 or later (Rolldown, in-process) and build with npm run build. Returns exit code, stdout and stderr.",
             vec![ToolEffect::SandboxedExecution, ToolEffect::WorkspaceWrite, ToolEffect::WorkspaceRead],
         )
     }
@@ -205,6 +214,10 @@ impl ToolAdapter for CommandTool {
         }
         self.service.available(Runtime::Powershell).map_err(ToolFailure::Unavailable)?;
         let command = arguments.get("command").and_then(Value::as_str).unwrap_or("");
+        // DEF-35 (Node): أمر يستعمل أدوات Node يُعدّ له Node من الجهاز قبل التشغيل؛ تعذّره سبب صريح لا «الأمر غير معروف».
+        if uses_node(command) {
+            self.service.ensure_node().map_err(ToolFailure::Unavailable)?;
+        }
         let network = classify(command, optional_bool(arguments, "network")?).contains(&CommandRisk::Network);
         let workspace = self.service.workspaces().for_mission(context.mission_id).map_err(|e| ToolFailure::Unavailable(e.to_string()))?;
         let working_directory = match arguments.get("working_directory").and_then(Value::as_str) {
@@ -401,5 +414,21 @@ mod test_outcome_tests {
         // تشغيل لا يخصّ الاختبارات لا يحمل وسمًا.
         assert!(!outcome_of(&passed, false).unwrap().summary.contains("tests:"));
         assert!(mentions_tests("python -m unittest -v") && mentions_tests("pytest -q") && !mentions_tests("python app.py"));
+    }
+}
+
+#[cfg(test)]
+mod node_tests {
+    use super::uses_node;
+
+    /// DEF-35 (Node): أمر يستعمل أدوات Node يُعدّ له Node قبل التشغيل؛ غيره لا ينسخ شيئًا.
+    #[test]
+    fn a_command_using_node_tooling_is_recognised_and_others_are_not() {
+        for yes in ["npm install", "npx vite build", "node build.js", "cd app; npm run build", "corepack enable", "pnpm i", "NPM ci"] {
+            assert!(uses_node(yes), "{yes}");
+        }
+        for no in ["Get-ChildItem", "python -m http.server", "echo nodes", "Write-Output 'npmrc'", "dir node_modules"] {
+            assert!(!uses_node(no), "{no}");
+        }
     }
 }

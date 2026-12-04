@@ -10,14 +10,16 @@ import type { Phase04Client } from "../../ipc/p04-client";
 import { formatList } from "../../localization/format";
 import type { LocaleCode } from "../../localization/types";
 import { StateBlock } from "../../ui/components/StateBlock";
-import { Approvals, ToolActivity } from "./ActivityScreen";
+import { Approvals, ToolActivity, type ResumeMission } from "./ActivityScreen";
 
 export function MissionToolsTab({
   client,
   missionId,
+  resume,
 }: {
   readonly client: Phase04Client;
   readonly missionId: string;
+  readonly resume?: ResumeMission;
 }) {
   const translator = useTranslator();
   const locale = translator.locale as LocaleCode;
@@ -75,7 +77,7 @@ export function MissionToolsTab({
         <h2 className="section__title" id="mission-tools-approvals">
           {translator.t("activity.tab.approvals")}
         </h2>
-        <Approvals client={client} missionId={missionId} />
+        <Approvals client={client} missionId={missionId} {...(resume === undefined ? {} : { resume })} />
       </section>
     </>
   );

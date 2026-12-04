@@ -22,7 +22,7 @@ rusqlite = { version = "0.42", features = ["bundled"] }
 # بصمات المحتوى وسلسلة التدقيق. تنفيذ SHA-256 من مكتبة RustCrypto لا يدويًا.
 sha2 = "0.10"
 # Phase-07: التحقق من توقيع بيان التحديث (Ed25519). تحقّق فقط في المنتج؛ التوقيع في الاختبار من بذرة ثابتة.
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast", "zeroize"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
 # تحليل عناوين الويب وحلّ النسبيّ منها (Phase-05). الإصدار نفسه الموجود في شجرة
 # التبعيات عبر طبقة المزوّدين والإطار؛ لا تبعية جديدة في القفل.
 url = "2.5"

@@ -9,16 +9,15 @@ use std::sync::{Arc, Mutex};
 use polaris_host_providers::domain::{ChatMessage, ProposedToolCall, ToolOffer};
 use serde_json::json;
 
-use polaris_host_core::p03::agent::{AgentRegistry, AgentRole};
+use polaris_host_core::p03::agent::AgentRole;
 use polaris_host_core::p03::agent_loop::LoopMode;
 use polaris_host_core::p03::clock::RuntimeClock;
 use polaris_host_core::p03::mission::{CompletionProofStatus, ExecutionMode, Mission, MissionBudget, MissionOrigin, MissionPriority, MissionState};
 use polaris_host_core::p03::port::{
-    AgentModel, ContractProbe, FileInspection, LoopTurn, ModelError, PlanProposal, ReviewResult, TaskExecution, ToolBroker, ToolDecision, ToolRecordNote, ToolRequest,
+    AgentModel, ContractProbe, FileInspection, LoopTurn, ModelError, ReviewResult, ToolBroker, ToolDecision, ToolRecordNote, ToolRequest,
 };
 use polaris_host_core::p03::retry::TransientPolicy;
 use polaris_host_core::p03::runtime::MissionRuntime;
-use polaris_host_core::p03::task::TaskType;
 use polaris_host_core::p03::trust::AuthorityClass;
 
 pub const MISSION_ID: &str = "22222222-2222-4222-8222-222222222222";
@@ -83,17 +82,11 @@ impl LoopModel {
 }
 
 impl AgentModel for LoopModel {
-    fn plan(&self, _: &str) -> Result<PlanProposal, ModelError> {
-        Err(ModelError::InvalidOutput("the loop never plans with a graph".into()))
-    }
-    fn execute(&self, _: AgentRole, _: TaskType, _: &str) -> Result<TaskExecution, ModelError> {
-        Err(ModelError::InvalidOutput("the loop never executes a graph step".into()))
-    }
     fn review(&self, _: AgentRole, _: &str) -> Result<ReviewResult, ModelError> {
         Err(ModelError::InvalidOutput("no reviewer".into()))
     }
-    fn loop_mode(&self) -> Option<LoopMode> {
-        Some(self.mode)
+    fn loop_mode(&self) -> LoopMode {
+        self.mode
     }
     fn loop_turn(&self, system: &str, messages: &[ChatMessage], _tools: &[ToolOffer]) -> Result<LoopTurn, ModelError> {
         self.seen.lock().unwrap().push(Seen { system: system.into(), messages: messages.to_vec() });
@@ -234,12 +227,12 @@ impl World {
     /// زمن تشغيل لمهمّة قائمة (استئناف بعد موافقة أو إقلاع).
     pub fn runtime_for(&self, mission: Mission, decide: impl Fn(&ToolRequest) -> (String, Option<String>, Option<String>) + Send + Sync + 'static) -> MissionRuntime {
         let broker = Broker { decide: Box::new(decide), world: self.clone() };
-        MissionRuntime::new(mission, RuntimeClock::deterministic(), AgentRegistry::builtin())
+        MissionRuntime::new(mission, RuntimeClock::deterministic())
             .with_transient_policy(TransientPolicy::immediate(2, 6))
             .with_tools(Arc::new(broker))
             .with_contract_probe(Arc::new(Probe { world: self.clone() }))
             .with_reply()
-            .with_agent_loop(true)
+
     }
     pub fn requests(&self) -> Vec<(String, ToolRequest)> {
         self.requests.lock().unwrap().clone()

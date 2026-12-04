@@ -72,7 +72,8 @@ test("generated types carry the do-not-edit header and match a fresh generation"
   for (const { file, content } of expected) {
     const actual = readFileSync(join(GENERATED_DIR, file), "utf8");
     assert.ok(actual.includes("GENERATED FILE - DO NOT EDIT MANUALLY"), `${file} lost its header`);
-    assert.equal(actual, content, `${file} drifted from its schema; run npm run generate`);
+    // نهايات الأسطر ليست انحرافًا: نسخة Windows (core.autocrlf) تُخرج الملف بـCRLF ومحتواه هو نفسه (قِيس 2026-11-15).
+    assert.equal(actual.replace(/\r\n/g, "\n"), content.replace(/\r\n/g, "\n"), `${file} drifted from its schema; run npm run generate`);
   }
 });
 

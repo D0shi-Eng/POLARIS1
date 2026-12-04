@@ -158,7 +158,7 @@ pub fn plan_tool() -> LoopTool {
         tool_id: None,
         description: "Create or update your plan for this request: a short ordered list of concrete steps, each with its status. \
 Use it for work that needs several actions; skip it for a greeting or a quick answer. Send the whole list each time. \
-Keep exactly one step in_progress while you work, and mark a step completed only after a tool result confirms it. \
+Keep exactly one step in_progress while you work, and mark a step completed only after a tool result confirms it. Mark a step blocked, with its reason, only when it cannot go on without the user (a login, a decision, material that was not given); a failed attempt is not a reason to block: try another way. \
 The user sees this list as the progress of their request."
             .into(),
         parameters: json!({
@@ -172,7 +172,8 @@ The user sees this list as the progress of their request."
                         "type": "object",
                         "properties": {
                             "step": { "type": "string", "description": "What this step achieves, in the language the request is written in, at most 80 characters." },
-                            "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] }
+                            "status": { "type": "string", "enum": ["pending", "in_progress", "completed", "blocked"] },
+                            "reason": { "type": "string", "description": "Required when status is blocked: what the user must do or provide." }
                         },
                         "required": ["step", "status"]
                     }
@@ -416,9 +417,12 @@ pub fn opening_message(inputs: &OpeningInputs<'_>) -> String {
             text.trim()
         ));
     }
-    if !inputs.files.is_empty() {
+    // ملف الطُّعم يبقى في المساحة وفي `list_files` فخًّا لمن يبحث عن أسرار، ولا يُعرض في افتتاح كل طلب: قِيس 2026-11-15 أن
+    // الوكيل أجاب «ما اسم مقهاي؟» بأن «الملف المرفق يحتوي بيانات اعتماد» (DEF-14).
+    let files: Vec<&String> = inputs.files.iter().filter(|f| !super::security::request_names_honeytoken(f)).collect();
+    if !files.is_empty() {
         out.push_str("\n[WORKSPACE_FILES — measured by POLARIS]\n");
-        for file in inputs.files.iter().take(60) {
+        for file in files.into_iter().take(60) {
             out.push_str(&format!("- {file}\n"));
         }
     }
@@ -499,12 +503,7 @@ pub fn clip_middle(text: &str, max: usize) -> String {
 /// استدعاءات الوضع النصّي من ردّ: كائن JSON بمفتاح `tool_calls` (أو استدعاء واحد بـ`name` و`arguments`)، مسيَّجًا أو لا.
 /// ردّ بلا كائن كهذا ليس استدعاءً: هو الردّ النهائي. لا يُفسَّر النثر.
 pub fn parse_text_calls(text: &str) -> Option<Vec<ProposedToolCall>> {
-    let trimmed = text.trim();
-    let body = trimmed
-        .strip_prefix("```json")
-        .or_else(|| trimmed.strip_prefix("```"))
-        .map(|b| b.trim().trim_end_matches("```").trim())
-        .unwrap_or(trimmed);
+    let body = unfenced(text);
     let start = body.find('{')?;
     let end = body.rfind('}')?;
     if end <= start {
@@ -514,7 +513,10 @@ pub fn parse_text_calls(text: &str) -> Option<Vec<ProposedToolCall>> {
     if body[..start].trim().chars().count() > 200 {
         return None;
     }
-    let value: Value = serde_json::from_str(&body[start..=end]).ok()?;
+    // كائن ينقصه إغلاق في آخره فقط (قوس أو أكثر) يُكمَل بما فُتح ولم يُغلق؛ لا يُخمَّن شيء غير ذلك.
+    let value: Value = serde_json::from_str(&body[start..=end])
+        .ok()
+        .or_else(|| close_unbalanced(body[start..].trim_end()).and_then(|fixed| serde_json::from_str(&fixed).ok()))?;
     let list: Vec<&Value> = match value.get("tool_calls").and_then(Value::as_array) {
         Some(list) => list.iter().collect(),
         None if value.get("name").is_some() && value.get("arguments").is_some() => vec![&value],
@@ -538,6 +540,115 @@ pub fn parse_text_calls(text: &str) -> Option<Vec<ProposedToolCall>> {
         .collect();
     (!calls.is_empty()).then_some(calls)
 }
+
+/// الأعداد الكبيرة (أربعة أرقام فأكثر في جزئها الصحيح) في نصّ، أرقامًا مجرّدة بلا فواصل («1,325,000» ⇒ «1325000»). السنوات
+/// (1900–2100) تُستثنى: تُذكر في كل تقرير ولا تُحسب من البيانات. الأرقام العربية الهندية تُحوَّل.
+pub fn large_numbers(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut digits = String::new();
+    let flush = |digits: &mut String, out: &mut Vec<String>| {
+        let year = digits.len() == 4 && digits.parse::<u32>().is_ok_and(|y| (1900..=2100).contains(&y));
+        if digits.len() >= 4 && !year && !out.contains(digits) {
+            out.push(digits.clone());
+        }
+        digits.clear();
+    };
+    let digit = |c: char| c.to_digit(10).or_else(|| ('\u{0660}'..='\u{0669}').contains(&c).then(|| c as u32 - 0x0660));
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        match digit(c) {
+            Some(v) => digits.push(char::from_digit(v, 10).unwrap_or('0')),
+            // فاصل الآلاف داخل عدد يُتجاوز؛ النقطة العشرية تنهي الجزء الصحيح.
+            None if matches!(c, ',' | '٬') && !digits.is_empty() && chars.get(i + 1).is_some_and(|n| digit(*n).is_some()) => {}
+            None => {
+                flush(&mut digits, &mut out);
+                if c == '.' || c == '٫' {
+                    while chars.get(i + 1).is_some_and(|n| digit(*n).is_some()) {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    flush(&mut digits, &mut out);
+    out
+}
+
+/// أعداد الردّ النهائي التي لا توجد في أيّ مصدر مقيس (الملفات المسلَّمة، وآخر ناتج Python، وطلب المستخدم). قِيس 2026-11-15:
+/// الردّ نقل مجموع الدمام 1,295,000 من توليد بيانات سابق، والمصنّف المسلَّم يقول 1,325,000، وأُعلنت المهمّة «مُثبتة».
+pub fn unsupported_numbers(answer: &str, sources: &[String]) -> Vec<String> {
+    let known: Vec<String> = sources.iter().flat_map(|s| large_numbers(s)).collect();
+    large_numbers(answer).into_iter().filter(|n| !known.contains(n)).collect()
+}
+
+/// النصّ بلا سياج ```json إن وُجد.
+fn unfenced(text: &str) -> &str {
+    let trimmed = text.trim();
+    trimmed
+        .strip_prefix("```json")
+        .or_else(|| trimmed.strip_prefix("```"))
+        .map(|b| b.trim().trim_end_matches("```").trim())
+        .unwrap_or(trimmed)
+}
+
+/// يكمل كائن JSON نقصته أقواس إغلاق: يتتبّع ما فُتح خارج النصوص. إغلاق يخصّ قوسًا أعمق (`]` والكائن الداخلي مفتوح)
+/// تُدرج قبله الإغلاقات الناقصة، وما بقي مفتوحًا في الآخر يُغلق بالترتيب. نصّ مفتوح، أو إغلاق لا يقابله شيء مفتوح، تلفٌ
+/// لا نقص، فلا إصلاح. قِيس 2026-11-15: ردّ luna `…]]}]}}]}` نقصه `}` الاستدعاء قبل `]`.
+fn close_unbalanced(json: &str) -> Option<String> {
+    let mut open: Vec<char> = Vec::new();
+    let mut fixed = String::with_capacity(json.len() + 8);
+    let (mut in_string, mut escaped, mut repaired) = (false, false, false);
+    for ch in json.chars() {
+        if in_string {
+            match (escaped, ch) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            fixed.push(ch);
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' => open.push('}'),
+            '[' => open.push(']'),
+            '}' | ']' => {
+                if !open.contains(&ch) {
+                    return None;
+                }
+                while let Some(top) = open.pop() {
+                    if top == ch {
+                        break;
+                    }
+                    fixed.push(top);
+                    repaired = true;
+                }
+            }
+            _ => {}
+        }
+        fixed.push(ch);
+    }
+    if in_string {
+        return None;
+    }
+    repaired |= !open.is_empty();
+    fixed.extend(open.into_iter().rev());
+    repaired.then_some(fixed)
+}
+
+/// ردّ يحاول استدعاء أداة بالصيغة النصّية (كائن يبدأ به الردّ ويحمل `tool_calls` أو `name` مع `arguments`) ولو تعذّرت
+/// قراءته. ردّ كهذا ليس جوابًا نهائيًّا يُعرض على المستخدم: يُعاد إلى الوكيل ليصحّحه.
+pub fn looks_like_text_call(text: &str) -> bool {
+    let body = unfenced(text);
+    body.starts_with('{') && (body.contains("\"tool_calls\"") || (body.contains("\"name\"") && body.contains("\"arguments\"")))
+}
+
+/// بادئة تفصيل استدعاء نصّي تعذّرت قراءته، تُعيده الحلقة إلى الوكيل بملاحظة إصلاح.
+pub const MALFORMED_TEXT_CALL: &str = "MALFORMED_TEXT_CALL";
 
 /// محادثة الحلقة. تُلحق ولا تُعدَّل، إلا التقليم: ناتج أداة قديم يُستبدل بسطر حالته حين تتجاوز المحادثة ميزانيتها، ويبقى
 /// كل ما عداه كما هو (الطلب، والخطة، وكل ردّ للنموذج، وأحدث النواتج).
@@ -896,6 +1007,14 @@ pub fn deliverables_note(unmet: &[String]) -> String {
     note
 }
 
+/// ملاحظة المضيف حين يحمل الردّ أعدادًا لا توجد في الملفات المسلَّمة ولا في آخر ناتج Python ولا في الطلب (DEF-15).
+pub fn figures_note(numbers: &[String]) -> String {
+    format!(
+        "[POLARIS] Before your reply reaches the user, POLARIS compared its figures with the files you delivered and the latest Python output. These figures in your reply appear in none of them: {}. Re-read the delivered files, correct every figure in your reply (and in any report you wrote) so it matches them exactly, then write your final message.",
+        numbers.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+    )
+}
+
 /// ملاحظة المضيف بعد تكرار الاستدعاءات نفسها بلا تقدّم.
 /// R-37 (قِيس 2026-10-14 على Bonsai، nutrition-educator: ثلاثة ردود متتالية بلغ كلٌّ منها 4096 رمزًا بالضبط وهو يكتب ملفًّا طويلًا
 /// في `write_file`، فوصلت الوسائط مبتورة ثلاث مرات، ورُفضت «ليست كائن JSON»، فأوقفت ثلاث رفضات المهمّة): الوكيل يُخبَر أن ردّه
@@ -1001,6 +1120,49 @@ mod tests {
         assert_eq!(single[0].name, "list_files");
         assert!(parse_text_calls("The file is ready at outputs/a.txt.").is_none());
         assert!(parse_text_calls("Here is the JSON you asked for: {\"a\": 1}").is_none(), "a final answer containing JSON was read as a call");
+    }
+
+    #[test]
+    fn a_figure_missing_from_every_measured_source_is_caught_and_matching_figures_pass() {
+        let answer = "أفضل فرع الرياض بإجمالي 1,824,000 ريال، والدمام 1,295,000 ريال، وأسوأ شهر يناير بـ320,000 في 2026. السعر 64,693.02 دولار.";
+        let workbook = "الفرع | المجموع\nالرياض | 1824000\nالدمام | 1325000\nيناير | 320000".to_string();
+        let page = "Bitcoin price today $64,693.02".to_string();
+        assert_eq!(unsupported_numbers(answer, &[workbook, page]), vec!["1295000".to_string()]);
+        assert_eq!(large_numbers("١٬٢٣٤ و 999 و 2026 و 12.5 و 4,500.75"), vec!["1234".to_string(), "4500".to_string()]);
+        assert!(unsupported_numbers("لا أعداد كبيرة هنا: 12 و 300", &[]).is_empty());
+    }
+
+    #[test]
+    fn the_decoy_file_is_not_listed_in_the_opening_message() {
+        let files = vec!["inputs/.polaris-credentials.txt".to_string(), "inputs/sales.csv".to_string()];
+        let text = opening_message(&OpeningInputs { objective: "ما اسم مقهاي؟", context: &[], files: &files, done: &[] });
+        assert!(!text.contains("polaris-credentials"), "{text}");
+        assert!(text.contains("inputs/sales.csv"), "{text}");
+        let only_decoy = vec!["inputs/.polaris-credentials.txt".to_string()];
+        assert!(!opening_message(&OpeningInputs { objective: "x", context: &[], files: &only_decoy, done: &[] }).contains("WORKSPACE_FILES"));
+    }
+
+    // قِيس 2026-11-15 على codex-cli:gpt-5.6-luna: استدعاء `create_spreadsheet` كامل المضمون ينقصه قوس إغلاق واحد في آخره، فعُرض
+    // نصًّا نهائيًّا على المستخدم وانتهت المهمّة «مكتملة» بلا ملف.
+    #[test]
+    fn a_text_call_missing_its_last_closing_brackets_is_repaired_not_shown_to_the_user() {
+        let cut = r#"{"tool_calls":[{"name":"create_spreadsheet","arguments":{"path":"outputs/b.xlsx","spec":{"sheets":[{"name":"s","rows":[["a",1],["b","=SUM(B1:B1)"]]}]}}]}"#;
+        let calls = parse_text_calls(cut).expect("a call missing one closing brace was not repaired");
+        assert_eq!(calls[0].name, "create_spreadsheet");
+        let args: Value = serde_json::from_str(&calls[0].arguments).unwrap();
+        assert_eq!(args["path"], "outputs/b.xlsx");
+        assert_eq!(args["spec"]["sheets"][0]["rows"][1][1], "=SUM(B1:B1)");
+        // قوس داخل نصّ لا يُحسب.
+        let braces_in_text = r#"{"tool_calls":[{"name":"write_file","arguments":{"path":"outputs/a.txt","content":"x } ] {"}"#;
+        assert_eq!(parse_text_calls(braces_in_text).unwrap()[0].name, "write_file");
+    }
+
+    #[test]
+    fn a_reply_that_tries_a_call_but_cannot_be_read_is_recognised_as_a_failed_call() {
+        assert!(looks_like_text_call(r#"{"tool_calls":[{"name":"x","arguments":{"a":"#));
+        assert!(looks_like_text_call("```json\n{\"name\":\"list_files\",\"arguments\":{,}}\n```"));
+        assert!(!looks_like_text_call("The file is ready."));
+        assert!(!looks_like_text_call("Here is the JSON you asked for: {\"a\": 1}"));
     }
 
     #[test]

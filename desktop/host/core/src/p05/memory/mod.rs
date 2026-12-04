@@ -8,6 +8,7 @@ pub mod bm25;
 pub mod context;
 pub mod embedding;
 pub mod fusion;
+pub mod intent;
 pub mod model;
 pub mod policy;
 pub mod retriever;

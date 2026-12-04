@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 
-use polaris_host_core::p03::agent::AgentRegistry;
 use polaris_host_core::p03::clock::RuntimeClock;
 use polaris_host_core::p03::mission::MissionState;
 use polaris_host_core::p03::port::{ContractProbe, FileInspection, ToolRecordNote};
@@ -56,12 +55,11 @@ impl ContractProbe for DigestProbe {
 }
 
 fn runtime(world: &World, objective: &str) -> MissionRuntime {
-    MissionRuntime::new(mission(objective), RuntimeClock::deterministic(), AgentRegistry::builtin())
+    MissionRuntime::new(mission(objective), RuntimeClock::deterministic())
         .with_transient_policy(TransientPolicy::immediate(2, 6))
         .with_tools(Arc::new(Broker { decide: Box::new(ok), world: world.clone() }))
         .with_contract_probe(Arc::new(DigestProbe { world: world.clone(), protected: Mutex::new(None) }))
         .with_reply()
-        .with_agent_loop(true)
 }
 
 const OBJECTIVE: &str = "Copy inputs/stats.py and inputs/test_stats.py to work/project/, run the tests with 'python -m unittest' and fix the bug in work/project/stats.py.";

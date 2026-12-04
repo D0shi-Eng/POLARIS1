@@ -540,6 +540,8 @@ function Screen({
   readonly snapshot: BootstrapSnapshot;
   readonly availability: Readonly<Record<string, Availability>>;
 }) {
+  // DEF-36: قرار موافقة من شاشة النشاط يستأنف مهمّته كما في مساحة المهمّة.
+  const resumeProp = phase03 === undefined ? {} : { resume: (missionId: string) => void phase03.startMission(missionId) };
   if (route === undefined) return <NotFoundScreen requestedPath={requestedPath} />;
   if (route.id === "home") {
     const providers = phase02 !== undefined && availability["polaris.desktop.providers"]?.state === "AVAILABLE";
@@ -558,7 +560,7 @@ function Screen({
     if (route.id === "usage") return <UsageScreen client={phase06} />;
     if (route.id === "diagnostics") return <DiagnosticsScreen client={phase06} />;
     if (route.id === "connectors") return <Phase06ConnectorsScreen client={phase06} phase04={phase04} phase08={phase08} />;
-    if (route.id === "activity" && phase04 !== undefined) return <ActivityScreen client={phase04} links={<ObservabilityLinks />} />;
+    if (route.id === "activity" && phase04 !== undefined) return <ActivityScreen client={phase04} links={<ObservabilityLinks />} {...resumeProp} />;
   }
   // شاشة Phase-02 تُرسم فقط حين يقول المضيف إن قدرتها متاحة. غير ذلك حالة معلنة.
   const ready = phase02 !== undefined && availability[route.capabilityId]?.state === "AVAILABLE";
@@ -591,7 +593,7 @@ function Screen({
     if (route.id === "skills") return <SkillsGallery client={phase04} />;
     if (route.id === "tools") return <ToolsScreen client={phase04} />;
     if (route.id === "connectors") return <ConnectorsScreen client={phase04} {...(phase08 !== undefined ? { phase08 } : {})} />;
-    if (route.id === "activity") return <ActivityScreen client={phase04} />;
+    if (route.id === "activity") return <ActivityScreen client={phase04} {...resumeProp} />;
   }
   // شاشتا Phase-05 بالقاعدة نفسها: قدرة متاحة وعميل موجود، وإلا حالة معلنة.
   if (phase05 !== undefined && availability[route.capabilityId]?.state === "AVAILABLE") {

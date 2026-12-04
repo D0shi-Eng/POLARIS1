@@ -20,9 +20,9 @@ use serde_json::json;
 
 use polaris_host_core::p03::agent::AgentRole;
 use polaris_host_core::p03::agent_loop::LoopMode;
-use polaris_host_core::p03::port::{AgentModel, LoopTurn, ModelError, PlanProposal, ReviewResult, TaskExecution};
+use polaris_host_core::p03::port::{AgentModel, LoopTurn, ModelError, ReviewResult};
 use polaris_host_core::p03::runtime::StopReason;
-use polaris_host_core::p03::task::{TaskState, TaskType};
+use polaris_host_core::p03::task::TaskState;
 use polaris_host_core::p03::watch::spans::MemorySpans;
 use s2_support::{calls, ok, text, World};
 
@@ -52,6 +52,9 @@ impl Gauge {
 /// نموذج يفوّض في ردّه الأول تفويضين مستقلّين، ونداءات الفرعين تمرّ بالحاجز.
 struct FanOutModel {
     width: usize,
+    /// كم تفويضًا يطلبه المنسّق في ردّه الأول، وكم نداءً متزامنًا ينتظره كل فرع قبل أن يخرج.
+    fan: usize,
+    want: usize,
     gauge: Gauge,
     coordinator_calls: AtomicUsize,
     helper_calls: AtomicUsize,
@@ -63,22 +66,16 @@ struct FanOutModel {
 
 impl FanOutModel {
     fn new(width: usize, cancel_on_fan_out: Option<CancelToken>) -> Self {
-        Self { width, gauge: Gauge::default(), coordinator_calls: AtomicUsize::new(0), helper_calls: AtomicUsize::new(0), cancel_on_fan_out, seen: Mutex::new(String::new()) }
+        Self { width, fan: 2, want: 2, gauge: Gauge::default(), coordinator_calls: AtomicUsize::new(0), helper_calls: AtomicUsize::new(0), cancel_on_fan_out, seen: Mutex::new(String::new()) }
     }
 }
 
 impl AgentModel for FanOutModel {
-    fn plan(&self, _: &str) -> Result<PlanProposal, ModelError> {
-        Err(ModelError::InvalidOutput("loop only".into()))
-    }
-    fn execute(&self, _: AgentRole, _: TaskType, _: &str) -> Result<TaskExecution, ModelError> {
-        Err(ModelError::InvalidOutput("loop only".into()))
-    }
     fn review(&self, _: AgentRole, _: &str) -> Result<ReviewResult, ModelError> {
         Err(ModelError::InvalidOutput("no reviewer".into()))
     }
-    fn loop_mode(&self) -> Option<LoopMode> {
-        Some(LoopMode::Native)
+    fn loop_mode(&self) -> LoopMode {
+        LoopMode::Native
     }
     fn parallel_first_calls(&self) -> usize {
         self.width
@@ -88,7 +85,7 @@ impl AgentModel for FanOutModel {
         if first.starts_with("[DELEGATED_TASK") {
             self.helper_calls.fetch_add(1, Ordering::SeqCst);
             let branch = if first.contains("branch A") { "A" } else { "B" };
-            let peak = self.gauge.enter_and_wait(2);
+            let peak = self.gauge.enter_and_wait(self.want);
             if let Some(token) = &self.cancel_on_fan_out {
                 if peak >= 2 {
                     token.cancel();
@@ -98,10 +95,14 @@ impl AgentModel for FanOutModel {
             return Ok(text(&format!("Branch {branch} finished its part.")));
         }
         match self.coordinator_calls.fetch_add(1, Ordering::SeqCst) {
-            0 => Ok(calls(&[
+            0 if self.fan == 2 => Ok(calls(&[
                 ("delegate_task", json!({ "objective": "Research branch A: list the three oldest records." })),
                 ("delegate_task", json!({ "objective": "Research branch B: list the three newest records." })),
             ])),
+            0 => {
+                let objectives: Vec<String> = (1..=self.fan).map(|i| format!("Research branch {i}: list the records of region {i}.")).collect();
+                Ok(calls(&objectives.iter().map(|o| ("delegate_task", json!({ "objective": o }))).collect::<Vec<_>>()))
+            }
             _ => {
                 *self.seen.lock().unwrap() = messages.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("
 ");
@@ -151,6 +152,21 @@ fn g4_cancelling_during_a_parallel_round_stops_both_branches() {
     let children: Vec<_> = rt.graph().nodes().filter(|n| n.parent_task_id.is_some()).collect();
     assert_eq!(children.len(), 2);
     assert!(children.iter().all(|n| n.state == TaskState::Cancelled), "{:?}", children.iter().map(|n| n.state).collect::<Vec<_>>());
+}
+
+/// نُقل من p08_parallel (مسار الرسم، حُذف في المرحلة 3): نموذج يعلن توازيًا أوسع من الحدّ لا يتجاوز ثلاثة فروع معًا،
+/// وكل التفويضات تجري. كل فرع ينتظر حتى يبلغ العدد أربعة أو تنقضي مهلته، فتجاوز الحدّ يظهر في القمّة.
+#[test]
+fn g4_five_delegations_on_a_wide_model_run_at_most_three_at_a_time() {
+    let world = World::new();
+    let mut model = FanOutModel::new(8, None);
+    model.fan = 5;
+    model.want = 4;
+    let mut rt = world.runtime("Compare the records of five regions.", ok);
+    let report = rt.run(&model);
+    assert_eq!(model.gauge.peak(), 3, "the parallel cap was not reached or was exceeded");
+    assert_eq!(report.delegations_executed, 5, "{report:?}");
+    assert_eq!(model.helper_calls.load(Ordering::SeqCst), 5);
 }
 
 #[test]

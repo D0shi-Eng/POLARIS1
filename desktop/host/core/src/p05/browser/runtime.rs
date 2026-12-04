@@ -421,16 +421,18 @@ impl BrowserRuntime {
             t.observation_micros_total += began.elapsed().as_micros() as u64;
         }
         let measured = serde_json::to_vec(&observation).unwrap_or_default();
+        let observed_chars = observation.observed_text().chars().count();
         BrowserActionResult {
             summary: format!(
-                "loaded {} (HTTP {}) \"{}\" after {} redirect(s); {} link(s), {} form(s); content digest {}",
+                "loaded {} (HTTP {}) \"{}\" after {} redirect(s); {} link(s), {} form(s); content digest {}{}",
                 bounded(fetched.final_url.as_str(), 200),
                 fetched.status,
                 bounded(&observation.title, 120),
                 fetched.redirects.len(),
                 observation.links.len(),
                 observation.forms.len(),
-                &digest[..16]
+                &digest[..16],
+                real_browser_hint(fetched.status, observed_chars)
             ),
             measured_bytes: measured,
             observed_text: Some(observation.observed_text()),
@@ -440,6 +442,23 @@ impl BrowserRuntime {
         }
     }
 
+}
+
+/// صفحة جُلبت بلا متصفّح فرفضتها حمايتها أو جاءت بلا نصّ مقروء (سعر يرسمه JavaScript): يُدلّ الوكيل على المتصفّح الحقيقي، وهو زيارة
+/// عادية كزيارة المستخدم لا التفاف على حماية. قِيس 2026-11-15: «سعر البيتكوين اليوم» ⇒ coindesk 429، وcoinbase وcoingecko 403،
+/// وcoinmarketcap 200 بلا السعر في النصّ، فانتهت المهمّة بلا جواب ولم يُفتح المتصفّح الحقيقي قط.
+pub fn real_browser_hint(status: u16, observed_chars: usize) -> &'static str {
+    if matches!(status, 202 | 401 | 403 | 429 | 503) || observed_chars < MIN_READABLE_CHARS {
+        "; this plain fetch does not run JavaScript and the page gave no usable content; open the same page in the real browser with polaris.browser.open, then read it with polaris.browser.read"
+    } else {
+        ""
+    }
+}
+
+/// أقلّ نصّ مقروء يُعدّ محتوى صفحة.
+const MIN_READABLE_CHARS: usize = 200;
+
+impl BrowserRuntime {
     #[allow(clippy::too_many_arguments)]
     fn fetch_and_load(
         &self,
@@ -926,6 +945,15 @@ mod tests {
     use super::*;
     use crate::storage::Database;
     use polaris_host_providers::net::HttpClient;
+
+    #[test]
+    fn a_blocked_or_empty_page_points_the_agent_to_the_real_browser() {
+        for status in [202, 403, 429, 503] {
+            assert!(real_browser_hint(status, 5_000).contains("polaris.browser.open"), "{status}");
+        }
+        assert!(real_browser_hint(200, 40).contains("polaris.browser.open"), "an empty page gave no hint");
+        assert_eq!(real_browser_hint(200, 5_000), "", "a readable page was sent to the browser");
+    }
 
     fn page(body: &str) -> (u16, Vec<(String, String)>, Vec<u8>, u64) {
         (200, vec![("Content-Type".into(), "text/html".into())], body.as_bytes().to_vec(), 0)

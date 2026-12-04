@@ -136,6 +136,8 @@ pub fn builtin() -> &'static [InstructionSkill] {
             include_str!("playbooks/data-analysis.md"),
             include_str!("playbooks/presentation.md"),
             include_str!("playbooks/code-fix.md"),
+            // قِيس 2026-11-15: المختصّ كتب xlsx وdocx بـopenpyxl وpython-docx فخرجت بلا تنسيق، وولّد البيانات مرتين فاختلف رقم بين ملفّين.
+            include_str!("playbooks/polished-deliverables.md"),
         ]
         .iter()
         // نصّ مدمج يرفضه الفحص عيب بناء يكشفه اختبار `every_builtin_playbook_passes_its_own_checks`، لا مهارة تُسقط صامتة.
@@ -152,7 +154,7 @@ mod tests {
 
     #[test]
     fn every_builtin_playbook_passes_its_own_checks() {
-        assert_eq!(builtin().len(), 5, "a built-in playbook was refused by the checks");
+        assert_eq!(builtin().len(), 6, "a built-in playbook was refused by the checks");
         for skill in builtin() {
             assert!(skill.skill_id.starts_with("polaris.playbook."), "{}", skill.skill_id);
             assert!(!skill.required_tools.is_empty(), "{} names no tools", skill.skill_id);

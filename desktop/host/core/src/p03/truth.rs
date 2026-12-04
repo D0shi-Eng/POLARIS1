@@ -76,7 +76,7 @@ pub fn quotes_in(answer: &str) -> Vec<String> {
 /// خاصية الادّعاء البنيوي وقيمته لمتطلَّب من العقد. المفردات من `verification::STRUCTURAL_PROPERTIES`.
 pub fn requirement_property(kind: &RequirementKind) -> (&'static str, String) {
     match kind {
-        RequirementKind::Artifact { format, .. } => ("format", format.as_str().to_string()),
+        RequirementKind::Artifact { format, .. } | RequirementKind::ArtifactOfFormat { format } => ("format", format.as_str().to_string()),
         RequirementKind::ChartIn { .. } => ("charts", "chart part present".into()),
         RequirementKind::ExecutedCode { tool_id } => ("observed", format!("{tool_id} ran")),
         RequirementKind::TestsPassing => ("tests_passed", "latest test run passed".into()),

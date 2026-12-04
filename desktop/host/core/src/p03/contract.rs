@@ -28,6 +28,7 @@ pub enum DeliverableFormat {
     Text,
     Json,
     Python,
+    Png,
     Other,
 }
 
@@ -48,6 +49,7 @@ impl DeliverableFormat {
             "txt" => Self::Text,
             "json" => Self::Json,
             "py" => Self::Python,
+            "png" => Self::Png,
             _ => Self::Other,
         }
     }
@@ -72,6 +74,7 @@ impl DeliverableFormat {
             Self::Text => "TEXT",
             Self::Json => "JSON",
             Self::Python => "PYTHON",
+            Self::Png => "PNG",
             Self::Other => "OTHER",
         }
     }
@@ -83,6 +86,8 @@ impl DeliverableFormat {
 pub enum RequirementKind {
     /// ملف في مساحة المهمّة، يوجد ويُعاد فتحه بنجاح لصيغته.
     Artifact { path: String, format: DeliverableFormat },
+    /// ملف بصيغة طلبها المستخدم بالاسم (Excel، Word، PDF…) دون مسار: أيّ مخرَج تحت `outputs/` بامتدادها يُعاد فتحه بنجاح.
+    ArtifactOfFormat { format: DeliverableFormat },
     /// مخطط داخل مصنّف بعينه.
     ChartIn { path: String },
     /// تشغيل شيفرة فعلًا في الصندوق بأداة بعينها.
@@ -129,6 +134,13 @@ impl MissionExecutionContract {
             let format = DeliverableFormat::from_path(path);
             contract.push(RequirementKind::Artifact { path: path.clone(), format }, format!("{path} exists in the workspace and re-opens as a valid {} file", format.as_str()));
         }
+        // صيغة بلا مسار تُطلب فقط حين لا يسمّي المستخدم أي مخرَج: مسارات مسمّاة هي المخرجات، وكلمة صيغة بجانبها وصفٌ لا طلب
+        // (انحدار agents300: «assessment … (spreadsheet models). Write it to outputs/…/report.md»).
+        if paths.is_empty() {
+            for format in requested_formats(&lower) {
+                contract.push(RequirementKind::ArtifactOfFormat { format }, format!("a {} file the user asked for exists under outputs/ and re-opens as valid", format.as_str()));
+            }
+        }
         if mentions_word(&lower, "chart") || lower.contains("مخطط") || lower.contains("رسم بياني") {
             for path in paths.iter().filter(|p| DeliverableFormat::from_path(p) == DeliverableFormat::Xlsx) {
                 contract.push(RequirementKind::ChartIn { path: path.clone() }, format!("{path} contains a chart"));
@@ -165,12 +177,40 @@ impl MissionExecutionContract {
     }
 }
 
-/// كلمة كاملة (لا جزء كلمة): «python» لا تُطابق «pythonic».
+/// صيغ ملفات طلبها المستخدم باسمها مع فعل إنشاء. سؤال («ما الفرق بين Excel وWord؟») لا يطلب ملفًا: بلا فعل إنشاء أو بعلامة
+/// استفهام لا شيء. حتمي، بمفردات مغلقة بالعربية والإنجليزية.
+fn requested_formats(lower: &str) -> Vec<DeliverableFormat> {
+    const MAKE_EN: [&str; 12] = ["create", "make", "build", "generate", "produce", "prepare", "write", "export", "save", "draw", "design", "give me"];
+    const MAKE_AR: [&str; 16] = ["أنشئ", "انشئ", "إنشاء", "انشاء", "اصنع", "سوّ", "سو ", "ولّد", "ولد ", "جهّز", "جهز", "اكتب", "صدّر", "احفظ", "ارسم", "أعدّ"];
+    let asks = MAKE_EN.iter().any(|w| mentions_word(lower, w)) || MAKE_AR.iter().any(|w| lower.contains(w));
+    if !asks || lower.trim_end().ends_with('?') || lower.trim_end().ends_with('؟') {
+        return Vec::new();
+    }
+    let table: [(DeliverableFormat, &[&str], &[&str]); 5] = [
+        (DeliverableFormat::Xlsx, &["excel", "xlsx", "spreadsheet", "workbook"], &["إكسل", "اكسل", "جدول بيانات", "مصنف"]),
+        // «word» وحدها كلمة عادية («the word ok»): تُعدّ صيغةً مع ما يجعلها ملفًّا فقط.
+        (DeliverableFormat::Docx, &["docx", "word document", "word file", "word report", "ms word"], &["وورد", "تقرير word", "ملف word", "مستند word"]),
+        (DeliverableFormat::Pdf, &["pdf"], &[]),
+        (DeliverableFormat::Pptx, &["powerpoint", "pptx", "slide deck", "slides", "deck"], &["بوربوينت", "باوربوينت", "عرض تقديمي", "شرائح"]),
+        (DeliverableFormat::Png, &["png"], &[]),
+    ];
+    table
+        .iter()
+        .filter(|(_, en, ar)| en.iter().any(|w| mentions_word(lower, w)) || ar.iter().any(|w| lower.contains(w)))
+        .map(|(f, _, _)| *f)
+        .collect()
+}
+
+/// كلمة كاملة (لا جزء كلمة): «python» لا تُطابق «pythonic». كلمة لاتينية تلتصق بها سابقة عربية («بـPython»، «وExcel»)
+/// تبقى كلمة: الحدّ حرف من أبجديتها لا أيّ حرف. قِيس 2026-11-15: «ولّد بـPython…» أعطى عقدًا بلا Python فأُعلنت المهمّة
+/// «مكتملة مُثبتة» ولم يُشغَّل Python ولا أُنشئ ملف واحد مما طُلب.
 pub(crate) fn mentions_word(lower: &str, word: &str) -> bool {
+    let latin = word.is_ascii();
+    let joins = |c: char| if latin { c.is_ascii_alphanumeric() } else { c.is_alphanumeric() };
     lower.match_indices(word).any(|(at, _)| {
         let before = lower[..at].chars().next_back();
         let after = lower[at + word.len()..].chars().next();
-        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        !before.is_some_and(joins) && !after.is_some_and(joins)
     })
 }
 
@@ -286,6 +326,37 @@ mod tests {
 
     fn kinds(objective: &str) -> Vec<RequirementKind> {
         MissionExecutionContract::derive(objective).requirements.into_iter().map(|r| r.kind).collect()
+    }
+
+    #[test]
+    fn a_latin_word_with_an_arabic_prefix_attached_is_still_that_word() {
+        let k = kinds("ولّد بـPython بيانات مبيعات، ثم أنشئ ملف Excel فيه البيانات وصورة PNG وتقرير Word مختصر.");
+        assert!(k.contains(&RequirementKind::ExecutedCode { tool_id: TOOL_PYTHON.into() }), "{k:?}");
+        for format in [DeliverableFormat::Xlsx, DeliverableFormat::Png, DeliverableFormat::Docx] {
+            assert!(k.contains(&RequirementKind::ArtifactOfFormat { format }), "{format:?} missing in {k:?}");
+        }
+        assert!(kinds("واستخدم بايثون وExcel لإنشاء جدول").contains(&RequirementKind::ArtifactOfFormat { format: DeliverableFormat::Xlsx }));
+        assert!(!mentions_word("pythonic code", "python"));
+    }
+
+    // قِيس 2026-11-15: «أنشئ ملف Excel لميزانية…» بلا مسار ⇒ عقد فارغ ⇒ المهمّة «مكتملة» بلا أي ملف، مرتين.
+    #[test]
+    fn a_requested_document_kind_without_a_path_is_still_a_deliverable() {
+        let k = kinds("أنشئ ملف Excel لميزانية شهرية لمقهى صغير، وتقرير Word مختصر، وصورة PNG لرسم بياني.");
+        for format in [DeliverableFormat::Xlsx, DeliverableFormat::Docx, DeliverableFormat::Png] {
+            assert!(k.contains(&RequirementKind::ArtifactOfFormat { format }), "{format:?} missing in {k:?}");
+        }
+        let en = kinds("Make me a PowerPoint deck and a PDF summary about our sales.");
+        assert!(en.contains(&RequirementKind::ArtifactOfFormat { format: DeliverableFormat::Pptx }));
+        assert!(en.contains(&RequirementKind::ArtifactOfFormat { format: DeliverableFormat::Pdf }));
+        // مسار مسمّى يكفي، فلا يتكرّر المطلوب؛ وكلمة صيغة بجانب مسار مسمّى وصفٌ لا طلب.
+        let named = kinds("Create an Excel workbook at outputs/budget.xlsx.");
+        assert!(!named.iter().any(|r| matches!(r, RequirementKind::ArtifactOfFormat { .. })), "{named:?}");
+        let described = kinds("Prepare a short assessment within your responsibility (spreadsheet models, pitch decks). Write it to outputs/agents/x/report.md.");
+        assert!(!described.iter().any(|r| matches!(r, RequirementKind::ArtifactOfFormat { .. })), "{described:?}");
+        // سؤال عن الصيغة ليس طلب ملف.
+        assert!(kinds("ما الفرق بين Excel و Word؟").is_empty());
+        assert!(kinds("هلا").is_empty());
     }
 
     #[test]

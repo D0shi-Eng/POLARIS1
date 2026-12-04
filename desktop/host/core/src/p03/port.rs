@@ -10,44 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::agent::AgentRole;
 use super::claim::{ClaimSubject, ClaimType};
 use super::evidence::EvidenceType;
-use super::task::{DependencyKind, TaskType};
-
-/// مهمّة فرعية مُقترَحة في خطة. لا تحمل معرّفًا نهائيًّا؛ وقت التشغيل يصدره (البند 111).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlannedTask {
-    pub local_key: String,
-    pub title: String,
-    pub objective: String,
-    pub task_type: TaskType,
-    pub depends_on: Vec<String>,
-    pub dependency_kind: DependencyKind,
-    pub recommended_role: AgentRole,
-}
-
-/// اقتراح خطة من المخطّط. مخرجات نموذج، تُتحقَّق ثم تُبنى منها العُقد.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlanProposal {
-    pub tasks: Vec<PlannedTask>,
-}
-
-/// اقتراح ادّعاء ضمن نتيجة مهمّة.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClaimProposal {
-    pub statement: String,
-    pub claim_type: ClaimType,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subject: Option<ClaimSubject>,
-}
-
-/// اقتراح دليل ضمن نتيجة مهمّة، بنوعه ومصدره.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct EvidenceProposal {
-    pub evidence_type: EvidenceType,
-    pub source_ref: String,
-    pub summary: String,
-    /// سلالة الاشتقاق: مصادر/أدلّة سابقة بُني عليها. للاستقلال بالسلالة (البند 52).
-    pub lineage: Vec<String>,
-}
+use super::task::TaskType;
 
 /// طلب استعمال أداة كما اقترحه النموذج. اقتراح لا أمر (البند 22).
 ///
@@ -83,45 +46,6 @@ pub struct ToolDecision {
     /// ما لاحظته الأداة، للجولة التالية من الوكيل (Phase-08). بيانات غير موثوقة، لا تُسلسَل.
     #[serde(skip)]
     pub observation: Option<String>,
-}
-
-/// طلب تفويض وكيل آخر، كما اقترحه النموذج. اقتراح كذلك، لا أمر.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DelegationRequestDraft {
-    pub requested_role: AgentRole,
-    pub objective: String,
-    pub reason: String,
-    pub expected_output: String,
-}
-
-/// جولة أداة سابقة داخل المهمّة الفرعية، كما تُعاد إلى النموذج في الجولة التالية (Phase-08).
-///
-/// الحالة والملخّص من البوابة (موثوقان بما قاسته)، والملاحظة محتوى الأداة (غير موثوق):
-/// تُسيَّج في المُوجِّه بوسمها ولا تُقرأ تعليمات.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToolTurn {
-    pub tool_id: String,
-    pub arguments_preview: String,
-    pub status: String,
-    pub denial_reason: Option<String>,
-    pub summary: String,
-    pub observation: Option<String>,
-}
-
-/// نتيجة تنفيذ مهمّة كما يعيدها النموذج.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskExecution {
-    pub output_summary: String,
-    pub claims: Vec<ClaimProposal>,
-    pub evidence: Vec<EvidenceProposal>,
-    /// أدوات يقترح الوكيل استعمالها. تُتحقَّق وتُقرَّر عند البوابة، لا هنا.
-    pub tool_requests: Vec<ToolRequest>,
-    /// تفويض يقترحه الوكيل. يقرّره المُنسِّق بحدود العمق والميزانية.
-    pub delegation: Option<DelegationRequestDraft>,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-    /// أشار النموذج إلى فشل داخلي (لا يُعامَل كإثبات؛ يضبط حالة المهمّة فقط).
-    pub failed: bool,
 }
 
 /// حكم المراجعة (البند 26).
@@ -210,6 +134,12 @@ pub trait ToolBroker: Send + Sync {
 
     /// أسماء الأدوات المسجَّلة تحت مهارة. تُعرض على النموذج، فلا يخترع اسمًا.
     fn tools_for(&self, skill_id: &str) -> Vec<String>;
+
+    /// مهارات التكامل المفعّلة (الموصلات، وسطح المكتب، وMCP) التي تعرض الحلقة أدواتها بجانب المهارة الافتراضية، كلٌّ تحت
+    /// مهارته عند البوابة (المرحلة 2، 2026-11-17). الافتراض: لا شيء.
+    fn integration_skills(&self) -> Vec<String> {
+        Vec::new()
+    }
 
     /// يمرّر اقتراحًا إلى البوابة ويعيد قرارها.
     fn invoke(&self, task_id: &str, agent_id: &str, request: &ToolRequest) -> ToolDecision;
@@ -371,6 +301,8 @@ pub struct MissionOutcomeNote {
 /// مراقب دورة حياة المهمّة. يملؤه Phase-05 (ذاكرة الحلقات، وإغلاق الجلسات). لا
 /// يستطيع أن يغيّر شيئًا في المهمّة: يقرأ ما انتهى ويبني عليه في طبقته.
 pub trait MissionObserver: Send + Sync {
+    /// بدء تشغيل مهمّة بنصّ المستخدم نفسه، قبل أول نداء نموذج (DEF-13: طلب حفظ صريح يُحفظ هنا لا بوعد النموذج).
+    fn mission_started(&self, _mission_id: &str, _objective: &str) {}
     fn task_finished(&self, _note: &TaskOutcomeNote) {}
     fn mission_finished(&self, _note: &MissionOutcomeNote) {}
     fn mission_cancelled(&self, _mission_id: &str) {}
@@ -435,14 +367,6 @@ pub struct NarrationNote {
     pub text: String,
     /// تفصيل مقيس اختياري (معرّف الأداة وحالتها).
     pub detail: Option<String>,
-}
-
-/// ما يحتاجه الردّ النهائي على المستخدم: تقارير الخطوات بترتيب الخطة، والملفات في مساحة المهمّة.
-#[derive(Debug, Clone, Default)]
-pub struct ReplyInput {
-    pub reports: Vec<(String, String)>,
-    pub files: Vec<String>,
-    pub outcome: &'static str,
 }
 
 /// هل للمهمّة محادثة يُردّ فيها على المستخدم (Phase-08)؟ غياب المنفذ يعني السلوك المغلق.
@@ -546,24 +470,6 @@ pub struct ReviewInput {
     pub files: Vec<String>,
 }
 
-/// أقسام سياق المهمّة الفرعية، محدودة ومرتّبة بالأولوية (Phase-08): المتطلّبات المتبقّية قبل
-/// نثر المهامّ السابقة. كل نصّ فيها بيانات بوسمها؛ لا شيء منها تعليمة نظام.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TaskContextSections {
-    /// ما لم يُستوفَ بعد من عقد المهمّة، بقياس المضيف.
-    pub remaining_requirements: Vec<String>,
-    /// تسليم منظَّم من المهامّ السابقة: مخرجات وكلاء غير محقَّقة، وحقائق أدوات مقيسة.
-    pub previous_results: Vec<String>,
-    /// ملفات موجودة فعلًا في المساحة.
-    pub available_files: Vec<String>,
-    /// الخطة كلها كما يعرفها زمن التشغيل: كل عقدة بحالتها، وموضع هذه المهمّة منها. عناوينها من المخطّط
-    /// (مخرجات وكيل)، فتُعرض رسالةَ وكيل لا سلطة لها. العامل الذي يرى موضعه لا يعيد ما تولّته عقدة أخرى.
-    pub plan_outline: Vec<String>,    /// ما أُنجز فعلًا في هذه المهمّة بقياس البوابة (خطة 2026-10-06، C4): كل أداة ذات أثر نجحت، بخطوتها وملخّصها الموثوق.
-    /// يُعرض آخر السياق ليرى الوكيل ما لا يجوز أن يعيده. قِيس 2026-10-05: العقدة الثانية في MISSION-A أعادت قراءة
-    /// المدخلات وكتابة المستند مرّتين بعد أن أنجزته الأولى.
-    pub done_actions: Vec<String>,
-}
-
 /// ردّ واحد في حلقة الوكيل (ADR-039): نصّه، واستدعاءاته المقترحة، واستدلاله الظاهر، ورموزه كما أبلغ بها المزوّد.
 /// كل ما فيه مخرجات نموذج غير موثوقة: الاستدعاءات اقتراحات تمرّ بالبوابة، والاستدلال لا يُحفظ ولا يُعرض.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -572,6 +478,8 @@ pub struct LoopTurn {
     pub tool_calls: Vec<polaris_host_providers::domain::ProposedToolCall>,
     pub reasoning: Option<String>,
     pub input_tokens: u64,
+    /// RC-4a (2026-11-17): ما أبلغ المزوّد أنه من ذاكرة البادئة ضمن `input_tokens` (0 إن لم يُبلَّغ).
+    pub cached_input_tokens: u64,
     pub output_tokens: u64,
     /// R-37: انتهى الردّ عند سقف رموز المخرجات (`finish_reason = length`). استدعاء في ردّ كهذا قد تكون وسائطه مبتورة.
     pub cut_at_limit: bool,
@@ -579,99 +487,14 @@ pub struct LoopTurn {
 
 /// المنفذ. تنفيذ واحد لكل بيئة: إنتاج (Phase-02) أو تجهيزة اختبار.
 pub trait AgentModel: Send + Sync {
-    /// يخطّط لمهمّة: يعيد اقتراح خطة أو خطأ.
-    fn plan(&self, mission_objective: &str) -> Result<PlanProposal, ModelError>;
 
-    /// رموز آخر نداء `plan` كما أبلغها المزوّد، تُقرأ مرة (D-8). `None`: لا تقرير، فيُحاسب صفرًا معلنًا لا رقمًا مقدَّرًا.
-    fn take_plan_usage(&self) -> Option<(u64, u64)> {
-        None
-    }
-
-    /// ينفّذ مهمّة فرعية بدور معيّن.
-    fn execute(&self, role: AgentRole, task_type: TaskType, objective: &str) -> Result<TaskExecution, ModelError>;
-
-    /// يراجع مخرجات مهمّة.
+    /// يراجع الجواب الأخير لحلقة الوكيل (المراجِع المستقلّ، E6).
     fn review(&self, role: AgentRole, target_task: &str) -> Result<ReviewResult, ModelError>;
 
-    /// هل طلب الوكيل في آخر ردّ له على هذه المهمّة أن يرى نتائج أدواته قبل أن يُنهي
-    /// (Phase-08)؟ الطلب صريح في مخرجاته (`"continue": true`)، والافتراض: لا، فتبقى
-    /// التجهيزات الحتمية لـPhase-03..07 وردودها المسجّلة بسلوكها المغلق (استدعاء واحد).
-    fn wants_tool_results(&self, _objective: &str) -> bool {
-        false
-    }
-
-    /// يسلّم المنفذَ ما أبلغت عنه المهامّ التي تعتمد عليها هذه المهمّة (عنوانها وملخّص مخرجاتها)،
-    /// قبل تنفيذها. مخرجات وكلاء غير محقَّقة، تُعرض رسائلَ وكلاء لا سلطة لها. الافتراض: تجاهلها،
-    /// فتبقى تجهيزات Phase-03..07 على سلوكها المغلق.
-    fn note_upstream(&self, _objective: &str, _upstream: &[(String, String)]) {}
-
-    /// ردّ لم يطابق عقده: يُبلَّغ المنفذ بالخطأ ليصلحه في محاولة واحدة تالية (Phase-08). يعيد
-    /// «صحيح» إن كان يدعم الإصلاح؛ الافتراض لا، فتبقى تجهيزات Phase-03..07 على سلوكها المغلق.
-    fn note_invalid_output(&self, _objective: &str, _detail: &str) -> bool {
-        false
-    }
-
-    /// يتابع مهمّة فرعية بعد أن رأى نتائج أدواتها. يعيد تنفيذًا جديدًا (قد يقترح أدوات أخرى
-    /// أو يُنهي بقائمة أدوات فارغة). لا يُستدعى إلا إن أعلن المنفذ دعم المتابعة.
-    fn continue_execution(&self, _role: AgentRole, _task_type: TaskType, _objective: &str, _turns: &[ToolTurn]) -> Result<TaskExecution, ModelError> {
-        Err(ModelError::InvalidOutput("this model port does not continue a task".into()))
-    }
-
-    /// هل يدعم المنفذ ضوابط Phase-08 الحتمية حول الخطة والتنفيذ (عقد المهمّة، إصلاح الخطة،
-    /// الاستكمال، التذكير بالأداة، ومتابعة الملاحظات عند بقاء متطلّبات)؟ الافتراض: لا، فتبقى
-    /// تجهيزات Phase-03..07 على سلوكها المغلق.
-    fn recovery_enabled(&self) -> bool {
-        false
-    }
-
-    /// ملاحظة إصلاح خطة واحدة، تُعرض في نداء التخطيط التالي ثم تُمحى.
-    fn note_plan_feedback(&self, _feedback: &str) {}
-
-    /// أقسام السياق لمهمّة فرعية قبل تنفيذها (تستبدل ما سبقها لهذا الهدف).
-    fn note_task_context(&self, _objective: &str, _sections: &TaskContextSections) {}
-
-    /// تذكير محدود بمتطلّب لم تُقترح له أداة بعد؛ يُعرض في نداء المتابعة التالي مرة واحدة.
-    /// ليس سلطة: النموذج يقترح، والبوابة تقرّر.
-    fn note_reminder(&self, _objective: &str, _reminder: &str) {}
-
-    /// محاولة جديدة لمهمّة فرعية بعد ردّين مشوّهين: المنفذ يغيّر ما يجعل الردّ نفسه يتكرّر (تنبيه
-    /// بالإيجاز، وعيّنة غير حتمية محدودة). لا يمنح شيئًا.
-    fn note_retry(&self, _objective: &str) {}
-
-    /// ما كتبه الوكيل للمستخدم في آخر ردّ لهذا الهدف (حقل `narration` الاختياري)، ويُمحى بقراءته.
-    fn take_narration(&self, _objective: &str) -> Option<String> {
-        None
-    }
-
-    /// عنوان قصير للطلب اقترحه المخطّط (حقل `title` الاختياري في الخطة)، ويُمحى بقراءته.
-    /// بيانات عرض فقط: لا يغيّر الهدف ولا الخطة.
-    fn take_title(&self, _objective: &str) -> Option<String> {
-        None
-    }
-
-    /// أسئلة المتابعة التي فصلها آخر ردّ عن نصّه (حتى ثلاثة). لا شيء افتراضيًّا.
-    fn take_suggestions(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    /// قائمة قصيرة من المتخصّصين (معرّف، ووصف بالإنجليزية) يعرضها زمن التشغيل على المخطّط ليقترح
-    /// واحدًا لكل عقدة. القائمة من الكتالوج المضمَّن، لا من النموذج.
-    fn offer_specialists(&self, _shortlist: &[(String, String)]) {}
-
-    /// ما اقترحه المخطّط متخصّصًا للعقدة ذات هذا الهدف، ويُمحى بقراءته. اقتراح فقط: زمن التشغيل
-    /// يتحقّق منه أو يختار هو.
-    fn specialist_hint(&self, _objective: &str) -> Option<String> {
-        None
-    }
-
-    /// تعليمات المتخصّص الذي اختاره زمن التشغيل للعقدة ذات هذا الهدف، تدخل موجّه تنفيذها.
-    fn brief(&self, _objective: &str, _brief: &str) {}
-
-    /// ما يراجعه المراجِع (Phase-08): هدف عقدة المراجعة، وتقارير المهامّ التي تراجعها، والملفات الموجودة.
-    /// قِيس 2026-10-01 أن المراجِع كان يتلقّى «راجع مخرجات المهمّة <معرّف>» وحده، فيحكم على ما لم يرَه.
-    /// الافتراض: تجاهله، فتبقى تجهيزات Phase-03..07 على سلوكها المغلق.
+    /// ما يراجعه المراجِع: هدف المهمّة، والعمل المُنجَز، والملفات الموجودة. قِيس 2026-10-01 أن المراجِع كان يتلقّى
+    /// «راجع مخرجات المهمّة <معرّف>» وحده، فيحكم على ما لم يرَه. الافتراض: تجاهله.
     fn note_review_input(&self, _review_task: &str, _input: &ReviewInput) {}
-    /// كم خطوة مستقلّة جاهزة يجوز أن يجري نداء تنفيذها الأول معًا (خطة 2026-10-05، E4). واحد افتراضًا: التوازي
+    /// كم فرع تفويض من ردّ واحد يجوز أن يجري معًا (G4). واحد افتراضًا: التوازي
     /// للنموذج البعيد وحده، ولا يتجاوز ثلاثًا؛ النموذج المحلي يبقى نداءً واحدًا في وقت واحد حمايةً للعتاد.
     fn parallel_first_calls(&self) -> usize {
         1
@@ -682,36 +505,9 @@ pub trait AgentModel: Send + Sync {
         false
     }
 
-    /// ملاحظات مراجِع طلب التعديل، للمهمّة التي تُعاد بهذا الهدف: تصل محاولتها التالية رسالةَ وكيل بلا سلطة.
-    fn note_review_feedback(&self, _objective: &str, _notes: &str) {}
-
-    /// محاولة سابقة لهذا الهدف فشلت بسبب مقيس (خطة 2026-10-05، E3)، وستُعاد مرة: يصل السبب محاولتها التالية لتسلك طريقًا
-    /// آخر. الافتراض: تجاهله، فتبقى تجهيزات Phase-03..07 على سلوكها المغلق.
-    fn note_attempt_failed(&self, _objective: &str, _reason: &str) {}
-
-    /// الهدف التالي ينفّذه زميل مفوَّض (خطة 2026-10-06): سياقه نظيف خاصّ به، ويعود بخلاصة، ولا يدخل سجلّ محادثة المهمّة.
-    /// الافتراض: تجاهله.
-    fn note_delegate(&self, _objective: &str) {}
-
-    /// رسالة وكيل آخر لصاحب هذا الهدف (نتيجة زميل فوّضه)، تصل نداءاته التالية رسالةَ وكيل بلا سلطة.
-    /// قِيس 2026-10-01 أن نتيجة التفويض كانت تُنشر على الناقل ولا يقرؤها أحد.
-    fn note_agent_message(&self, _objective: &str, _message: &str) {}
-
-    /// هل يعرف المنفذ خطوة الردّ النهائي؟ التجهيزات الحتمية لا تعرفها، فلا يُحجز لها نداء.
-    fn can_reply(&self) -> bool {
-        false
-    }
-
-    /// الردّ النهائي على المستخدم بلغته: النصّ ورموز الإدخال والإخراج المقيسة.
-    fn reply(&self, _input: &ReplyInput) -> Result<(String, u64, u64), ModelError> {
-        Err(ModelError::NoModel("this model port has no reply step".into()))
-    }
-
-    /// هل يعمل المنفذ بحلقة الوكيل (ADR-039)، وبأي صيغة تنتقل الأدوات؟ `None`: لا، فتبقى التجهيزات الحتمية والمسارات
-    /// المغلقة على مسار الرسم القديم. قد تتغيّر الصيغة أثناء المهمّة: خادم رفض الاستدعاء الأصيل يعيدها نصّية.
-    fn loop_mode(&self) -> Option<super::agent_loop::LoopMode> {
-        None
-    }
+    /// بأي صيغة تنتقل الأدوات في حلقة الوكيل (ADR-039): أصيلة أو نصّية. كل منفذ يعمل بالحلقة؛ مسار الرسم حُذف (المرحلة 3،
+    /// 2026-11-17). قد تتغيّر الصيغة أثناء المهمّة: خادم رفض الاستدعاء الأصيل يعيدها نصّية.
+    fn loop_mode(&self) -> super::agent_loop::LoopMode;
 
     /// W-2: كم رمزًا يتّسع للمُوجِّه كله (التعليمة والأدوات والمحادثة) في نافذة النموذج الذي يخدم المهمّة. `None`: غير معروف،
     /// فتبقى عتبة الضغط الثابتة وحدها كما كانت.

@@ -11,12 +11,12 @@ use std::sync::{Arc, Mutex};
 use polaris_host_providers::domain::{ChatMessage, ProposedToolCall, Role, ToolOffer};
 use serde_json::json;
 
-use polaris_host_core::p03::agent::{AgentRegistry, AgentRole};
+use polaris_host_core::p03::agent::AgentRole;
 use polaris_host_core::p03::agent_loop::LoopMode;
 use polaris_host_core::p03::clock::RuntimeClock;
 use polaris_host_core::p03::mission::{CompletionProofStatus, ExecutionMode, Mission, MissionBudget, MissionOrigin, MissionPriority, MissionState};
 use polaris_host_core::p03::port::{
-    AgentModel, ContractProbe, FileInspection, LoopTurn, ModelError, PlanProposal, ReviewResult, TaskExecution, ToolBroker, ToolDecision, ToolRecordNote, ToolRequest,
+    AgentModel, ContractProbe, FileInspection, LoopTurn, ModelError, ReviewResult, ToolBroker, ToolDecision, ToolRecordNote, ToolRequest,
 };
 use polaris_host_core::p03::retry::TransientPolicy;
 use polaris_host_core::p03::runtime::{MissionRuntime, StopReason};
@@ -79,12 +79,6 @@ impl LoopModel {
 }
 
 impl AgentModel for LoopModel {
-    fn plan(&self, _: &str) -> Result<PlanProposal, ModelError> {
-        Err(ModelError::InvalidOutput("the loop never plans with a graph".into()))
-    }
-    fn execute(&self, _: AgentRole, _: TaskType, _: &str) -> Result<TaskExecution, ModelError> {
-        Err(ModelError::InvalidOutput("the loop never executes a graph step".into()))
-    }
     fn review(&self, _: AgentRole, _: &str) -> Result<ReviewResult, ModelError> {
         match &self.reviewer {
             Some(queue) => queue.lock().unwrap().pop_front().ok_or_else(|| ModelError::InvalidOutput("no scripted review".into())),
@@ -94,8 +88,8 @@ impl AgentModel for LoopModel {
     fn reviews_independently(&self) -> bool {
         self.reviewer.is_some()
     }
-    fn loop_mode(&self) -> Option<LoopMode> {
-        Some(*self.mode.lock().unwrap())
+    fn loop_mode(&self) -> LoopMode {
+        *self.mode.lock().unwrap()
     }
     fn loop_turn(&self, system: &str, messages: &[ChatMessage], tools: &[ToolOffer]) -> Result<LoopTurn, ModelError> {
         self.seen.lock().unwrap().push(Seen { system: system.into(), messages: messages.to_vec(), tools: tools.iter().map(|t| t.name.clone()).collect() });
@@ -125,6 +119,8 @@ type Decide = Box<dyn Fn(&ToolRequest) -> (String, Option<String>) + Send + Sync
 /// وسيط مُبرمَج: يسجّل كل طلب بعقدته، ويقرّر بالدالّة، ويكتب ملفًّا للكتابة الناجحة.
 struct Broker {
     decide: Decide,
+    /// RC-5: ناتج يتغيّر مع كل نداء (صفحة تالية في متصفّح)، لا ناتج ثابت.
+    varying: bool,
     log: Arc<Mutex<Vec<ToolRecordNote>>>,
     files: Arc<Mutex<BTreeMap<String, FileInspection>>>,
     requests: Arc<Mutex<Vec<(String, ToolRequest)>>>,
@@ -172,7 +168,7 @@ impl ToolBroker for Broker {
             summary: format!("{} {status}", request.tool_id),
             evidence_recorded: status == "SUCCEEDED",
             pending_approval_id: (status == "AWAITING_APPROVAL").then(|| "ap-1".into()),
-            observation: Some(format!("output of {}", request.tool_id)),
+            observation: Some(if self.varying { format!("output of {} #{}", request.tool_id, self.log.lock().unwrap().len()) } else { format!("output of {}", request.tool_id) }),
         }
     }
     fn executed_calls(&self) -> u32 {
@@ -202,6 +198,7 @@ impl ContractProbe for Probe {
 }
 
 struct World {
+    varying: bool,
     log: Arc<Mutex<Vec<ToolRecordNote>>>,
     files: Arc<Mutex<BTreeMap<String, FileInspection>>>,
     requests: Arc<Mutex<Vec<(String, ToolRequest)>>>,
@@ -209,16 +206,16 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        Self { log: Arc::default(), files: Arc::default(), requests: Arc::default() }
+        Self { varying: false, log: Arc::default(), files: Arc::default(), requests: Arc::default() }
     }
     fn runtime(&self, objective: &str, decide: impl Fn(&ToolRequest) -> (String, Option<String>) + Send + Sync + 'static) -> MissionRuntime {
-        let broker = Broker { decide: Box::new(decide), log: self.log.clone(), files: self.files.clone(), requests: self.requests.clone() };
-        MissionRuntime::new(mission(objective), RuntimeClock::deterministic(), AgentRegistry::builtin())
+        let broker = Broker { decide: Box::new(decide), varying: self.varying, log: self.log.clone(), files: self.files.clone(), requests: self.requests.clone() };
+        MissionRuntime::new(mission(objective), RuntimeClock::deterministic())
             .with_transient_policy(TransientPolicy::immediate(2, 6))
             .with_tools(Arc::new(broker))
             .with_contract_probe(Arc::new(Probe { log: self.log.clone(), files: self.files.clone() }))
             .with_reply()
-            .with_agent_loop(true)
+
     }
     fn requests(&self) -> Vec<(String, ToolRequest)> {
         self.requests.lock().unwrap().clone()
@@ -571,4 +568,119 @@ fn cp07_a_helper_can_load_a_deferred_group_itself() {
     rt.run(&model);
     assert!(model.seen()[2].tools.contains(&"run_python".to_string()), "the helper's load_tools did not offer the group: {:?}", model.seen()[2].tools);
     assert!(world.requests().is_empty(), "load_tools reached the gateway");
+}
+
+// المهامّ الطويلة (2026-11-17، RC-1 وRC-2 في docs/remediation/LONG-HORIZON-2026-11-17): خطة فيها خطوات مفتوحة لا تُقبل معها
+// الإجابة النهائية (فكرة الاستمرار المشروط بالخطة من jcode، MIT)، وسقف الأدوار يُمدَّد ما دام العمل يتقدّم بقياس.
+
+fn plan(steps: &[(&str, &str)]) -> LoopTurn {
+    calls(&[("update_plan", json!({ "steps": steps.iter().map(|(s, st)| json!({ "step": s, "status": st })).collect::<Vec<_>>() }))])
+}
+
+#[test]
+fn lh_open_plan_steps_send_the_agent_back_until_the_plan_is_finished() {
+    let world = World::new();
+    let mut rt = world.runtime("Tidy the project notes.", ok);
+    let model = LoopModel::new(LoopMode::Native)
+        .then(|_| Ok(plan(&[("Draft the notes", "in_progress"), ("Polish the notes", "pending")])))
+        .then(|_| Ok(text("I drafted it.")))
+        .then(|messages| {
+            let note = &messages.last().unwrap().text;
+            assert!(note.contains("Polish the notes") && note.contains("not completed"), "{note}");
+            Ok(calls(&[("write_file", json!({ "path": "work/notes.md", "content": "tidy" }))]))
+        })
+        .then(|_| Ok(plan(&[("Draft the notes", "completed"), ("Polish the notes", "completed")])))
+        .then(|_| Ok(text("Both steps are done.")));
+    let report = rt.run(&model);
+    assert_eq!(report.mission_state, MissionState::Completed, "{:?}", report.stop_reason);
+    assert_eq!(model.seen().len(), 5, "the premature reply was accepted or the agent was sent back more than once");
+    assert_eq!(rt.mission().result_summary.as_deref(), Some("Both steps are done."));
+}
+
+#[test]
+fn lh_an_unchanged_open_plan_is_sent_back_three_times_at_most() {
+    let world = World::new();
+    let mut rt = world.runtime("Tidy the project notes.", ok);
+    let model = LoopModel::new(LoopMode::Native)
+        .then(|_| Ok(plan(&[("Draft the notes", "in_progress")])))
+        .then(|_| Ok(text("stop 1")))
+        .then(|_| Ok(text("stop 2")))
+        .then(|_| Ok(text("stop 3")))
+        .then(|_| Ok(text("stop 4")));
+    rt.run(&model);
+    assert_eq!(model.seen().len(), 5, "an unchanged open plan must be sent back three times, then the reply stands");
+}
+
+#[test]
+fn lh_a_long_mission_that_keeps_making_progress_is_not_stopped_at_the_turn_cap() {
+    let world = World::new();
+    let mut rt = world.runtime("Write the chapters of the handbook.", ok);
+    let mut model = LoopModel::new(LoopMode::Native);
+    for i in 0..70 {
+        model = model.then(move |_| Ok(calls(&[("write_file", json!({ "path": format!("work/chapter-{i}.md"), "content": "text" }))])));
+    }
+    model = model.then(|_| Ok(text("All 70 chapters are written.")));
+    let report = rt.run(&model);
+    assert_eq!(report.mission_state, MissionState::Completed, "{:?}", report.stop_reason);
+    assert_eq!(model.seen().len(), 71);
+}
+
+#[test]
+fn lh_a_mission_without_measured_progress_still_stops_at_the_turn_cap() {
+    let world = World::new();
+    let mut rt = world.runtime("Look through the notes.", ok);
+    let mut model = LoopModel::new(LoopMode::Native);
+    for i in 0..80 {
+        model = model.then(move |_| Ok(calls(&[("read_file", json!({ "path": format!("inputs/note-{i}.md") }))])));
+    }
+    let report = rt.run(&model);
+    assert!(matches!(report.stop_reason, Some(StopReason::NoProgress)), "{:?}", report.stop_reason);
+    assert_eq!(model.seen().len(), 60);
+}
+
+#[test]
+fn lh_the_same_call_with_new_results_each_time_is_progress_not_a_repeat() {
+    // RC-5 (قِيس 2026-11-17، LONG-2 بـ luna): «الصفحة التالية» بالوسائط نفسها تعيد صفحة جديدة كل مرة؛ أوقفها حارس التكرار بعد 3.
+    let world = World { varying: true, ..World::new() };
+    let mut rt = world.runtime("Follow the pages.", ok);
+    let mut model = LoopModel::new(LoopMode::Native);
+    for _ in 0..6 {
+        model = model.then(|_| Ok(calls(&[("run_python", json!({ "script": "print(next_page())" }))])));
+    }
+    model = model.then(|_| Ok(text("Followed six pages.")));
+    let report = rt.run(&model);
+    assert_eq!(report.mission_state, MissionState::Completed, "{:?}", report.stop_reason);
+    assert_eq!(world.requests().len(), 6);
+}
+
+#[test]
+fn lh_cached_input_counts_at_a_tenth_so_a_long_cached_conversation_fits_the_budget() {
+    // RC-4a (قِيس 2026-11-17، LONG-2 بـ luna): 1,514,921 رمز إدخال منها 1,152,512 من ذاكرة البادئة أنفدت ميزانية 1.5M بعد 41 نداءً.
+    let world = World::new();
+    let mut rt = world.runtime("Follow the pages.", ok);
+    let cached = |mut t: LoopTurn| {
+        t.input_tokens = 1_000_000;
+        t.cached_input_tokens = 950_000;
+        t
+    };
+    let model = LoopModel::new(LoopMode::Native)
+        .then(move |_| Ok(cached(calls(&[("write_file", json!({ "path": "work/a.md", "content": "a" }))]))))
+        .then(move |_| Ok(cached(text("Done."))));
+    let report = rt.run(&model);
+    assert_eq!(report.mission_state, MissionState::Completed, "{:?}", report.stop_reason);
+}
+
+#[test]
+fn lh_a_step_blocked_on_the_user_is_not_sent_back_and_is_recorded_blocked() {
+    // من jcode (`requires_user_auth`/`cannot_complete`، MIT): خطوة لا تتقدّم إلا بالمستخدم (دخول، قرار، مادة غائبة) تُعلَن «محجوبة»
+    // بسببها، فلا يعيد حارس الخطة الوكيل إليها، وتُسجَّل محجوبة لا ناجحة ولا معلّقة.
+    let world = World::new();
+    let mut rt = world.runtime("Tidy the project notes.", ok);
+    let model = LoopModel::new(LoopMode::Native)
+        .then(|_| Ok(calls(&[("update_plan", json!({ "steps": [{ "step": "Draft the notes", "status": "completed" }, { "step": "Publish to the portal", "status": "blocked", "reason": "needs the user's portal login" }] }))])))
+        .then(|_| Ok(text("Drafted. Publishing needs your portal login.")));
+    rt.run(&model);
+    assert_eq!(model.seen().len(), 2, "a blocked step must not be sent back as open work");
+    let step = rt.graph().nodes().find(|n| n.title == "Publish to the portal").expect("the blocked step");
+    assert_eq!(step.state, TaskState::Blocked);
 }

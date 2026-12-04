@@ -5,184 +5,18 @@
 // 2) المتابعة كانت مهمّة جديدة يُلصق السياق في رسالتها ← دور في المحادثة نفسها برسالة المستخدم كما كتبها،
 //    يرث النموذج والمشروع ومساحة الملفات.
 // 3) لا سرد حيّ (mission_events فارغ) ← الخطة والخطوات والأفعال وملاحظات الوكيل تُحفظ بترتيبها.
-// النموذج هنا تجهيزة مُبرمَجة (TEST FIXTURE)، لا نموذج حقيقي.
+// النموذج هنا تجهيزة مُبرمَجة (TEST FIXTURE)، لا نموذج حقيقي. اختبارات مسار الرسم حُذفت معه (المرحلة 3، 2026-11-17):
+// الردّ والسرد يُقاسان هنا عبر البوابة، والمتخصّص في `agents300` و`g2_agent_selection`.
 
 mod p08_support;
 
-use std::sync::{Arc, Mutex};
 
 use p08_support::build;
 use serde_json::json;
 
-use polaris_host_core::p03::agent::{AgentRegistry, AgentRole};
-use polaris_host_core::p03::clock::RuntimeClock;
-use polaris_host_core::p03::mission::{CompletionProofStatus, ExecutionMode, Mission, MissionBudget, MissionOrigin, MissionPriority, MissionState};
 use polaris_host_core::p03::port::{
-    AgentModel, MissionObserver, ModelError, NarrationKind, NarrationNote, PlanProposal, PlannedTask, ReplyInput, ReviewResult, TaskExecution,
+    MissionObserver, NarrationKind, NarrationNote,
 };
-use polaris_host_core::p03::runtime::MissionRuntime;
-use polaris_host_core::p03::task::{DependencyKind, TaskType};
-use polaris_host_core::p03::trust::AuthorityClass;
-
-fn mission(objective: &str) -> Mission {
-    Mission {
-        mission_id: "11111111-1111-4111-8111-111111111111".into(),
-        project_id: None,
-        title: "هلا".into(),
-        title_authority: AuthorityClass::DirectUserInstruction,
-        objective: objective.into(),
-        origin: MissionOrigin::User,
-        execution_mode: ExecutionMode::SingleAgent,
-        priority: MissionPriority::Normal,
-        state: MissionState::Created,
-        completion_proof_status: CompletionProofStatus::NotEvaluated,
-        current_revision: 1,
-        root_task_id: None,
-        budget: MissionBudget::balanced(),
-        requirements: Vec::new(),
-        created_at: "2026-10-01T00:00:00Z".into(),
-        started_at: None,
-        completed_at: None,
-        result_summary: None,
-        failure_reason: None,
-        version: 1,
-    }
-}
-
-/// نموذج يكتب سطرًا للمستخدم مع الخطة ومع كل خطوة، ويعرف خطوة الردّ.
-struct Talking {
-    narration: Mutex<Option<String>>,
-    replies: bool,
-    reply_inputs: Mutex<Vec<ReplyInput>>,
-}
-
-impl Talking {
-    fn new(replies: bool) -> Self {
-        Self { narration: Mutex::new(None), replies, reply_inputs: Mutex::new(Vec::new()) }
-    }
-}
-
-impl AgentModel for Talking {
-    fn plan(&self, _objective: &str) -> Result<PlanProposal, ModelError> {
-        *self.narration.lock().unwrap() = Some("سأرحّب بك ثم أعرض المساعدة.".into());
-        Ok(PlanProposal {
-            tasks: vec![PlannedTask {
-                local_key: "greet".into(),
-                title: "الترحيب".into(),
-                objective: "Clarify Mission Objective".into(),
-                task_type: TaskType::Research,
-                depends_on: Vec::new(),
-                dependency_kind: DependencyKind::RequiresSuccess,
-                recommended_role: AgentRole::Researcher,
-            }],
-        })
-    }
-    fn execute(&self, _role: AgentRole, _task_type: TaskType, _objective: &str) -> Result<TaskExecution, ModelError> {
-        *self.narration.lock().unwrap() = Some("رحّبتُ بالمستخدم.".into());
-        Ok(TaskExecution {
-            output_summary: "I asked the user in Arabic: 'ما المهمة التي تريد أن أخطط لها؟'".into(),
-            claims: Vec::new(),
-            evidence: Vec::new(),
-            tool_requests: Vec::new(),
-            delegation: None,
-            input_tokens: 5,
-            output_tokens: 5,
-            failed: false,
-        })
-    }
-    fn review(&self, _role: AgentRole, _target: &str) -> Result<ReviewResult, ModelError> {
-        Err(ModelError::InvalidOutput("no review in this fixture".into()))
-    }
-    fn take_narration(&self, _objective: &str) -> Option<String> {
-        self.narration.lock().unwrap().take()
-    }
-    fn take_title(&self, _objective: &str) -> Option<String> {
-        Some("تحية قصيرة".into())
-    }
-    fn can_reply(&self) -> bool {
-        self.replies
-    }
-    fn reply(&self, input: &ReplyInput) -> Result<(String, u64, u64), ModelError> {
-        self.reply_inputs.lock().unwrap().push(input.clone());
-        Ok(("أهلًا! كيف أقدر أساعدك اليوم؟".into(), 7, 9))
-    }
-}
-
-#[derive(Default)]
-struct Recorder {
-    notes: Mutex<Vec<NarrationNote>>,
-    thinking: Mutex<Vec<bool>>,
-    titles: Mutex<Vec<String>>,
-}
-
-impl MissionObserver for Recorder {
-    fn narrate(&self, note: &NarrationNote) {
-        self.notes.lock().unwrap().push(note.clone());
-    }
-    fn thinking(&self, _mission_id: &str, active: bool) {
-        self.thinking.lock().unwrap().push(active);
-    }
-    fn retitle(&self, _mission_id: &str, title: &str) {
-        self.titles.lock().unwrap().push(title.to_string());
-    }
-}
-
-#[test]
-fn p08_conversation_a_conversation_mission_ends_with_a_reply_to_the_user_in_their_language() {
-    let model = Talking::new(true);
-    let mut rt = MissionRuntime::new(mission("هلا"), RuntimeClock::deterministic(), AgentRegistry::builtin()).with_reply();
-    let report = rt.run(&model);
-    assert_eq!(report.mission_state, MissionState::Completed);
-    assert_eq!(rt.mission().result_summary.as_deref(), Some("أهلًا! كيف أقدر أساعدك اليوم؟"), "the user got a step report, not a reply");
-    // خطوة الردّ ترى تقرير الخطوة ونتيجتها المقيسة، ولا تُحسب إلا نداءً واحدًا.
-    let inputs = model.reply_inputs.lock().unwrap();
-    assert_eq!(inputs.len(), 1);
-    assert_eq!(inputs[0].outcome, "COMPLETED");
-    assert!(inputs[0].reports[0].1.contains("I asked the user"));
-    assert_eq!(report.model_calls, 3, "plan + step + reply");
-}
-
-#[test]
-fn p08_conversation_without_a_conversation_the_closed_behaviour_is_unchanged() {
-    // مهمّة ليست محادثة (مسارات Phase-03..07 وبواباتها): لا نداء ردّ، والجواب آخر تقرير خطوة كما كان.
-    let model = Talking::new(true);
-    let mut rt = MissionRuntime::new(mission("هلا"), RuntimeClock::deterministic(), AgentRegistry::builtin());
-    let report = rt.run(&model);
-    assert!(model.reply_inputs.lock().unwrap().is_empty());
-    assert_eq!(report.model_calls, 2);
-    assert!(rt.mission().result_summary.as_deref().unwrap_or_default().starts_with("I asked the user"));
-    // ومنفذ لا يعرف الردّ لا يُحجز له نداء حتى في محادثة.
-    let silent = Talking::new(false);
-    let mut rt = MissionRuntime::new(mission("هلا"), RuntimeClock::deterministic(), AgentRegistry::builtin()).with_reply();
-    assert_eq!(rt.run(&silent).model_calls, 2);
-}
-
-#[test]
-fn p08_conversation_the_runtime_narrates_plan_step_and_note_and_signals_thinking() {
-    let model = Talking::new(true);
-    let recorder = Arc::new(Recorder::default());
-    let mut rt = MissionRuntime::new(mission("هلا"), RuntimeClock::deterministic(), AgentRegistry::builtin())
-        .with_reply()
-        .with_observer(recorder.clone());
-    rt.run(&model);
-    let notes = recorder.notes.lock().unwrap();
-    let kinds: Vec<NarrationKind> = notes.iter().map(|n| n.kind).collect();
-    assert_eq!(kinds, vec![NarrationKind::Plan, NarrationKind::Step, NarrationKind::Note]);
-    assert_eq!(notes[0].text, "سأرحّب بك ثم أعرض المساعدة.");
-    assert_eq!(notes[1].text, "الترحيب");
-    // «يفكّر» يبدأ وينتهي مع كل نداء: ثلاثة نداءات، ستّ إشارات متناوبة، والأخيرة إطفاء.
-    let thinking = recorder.thinking.lock().unwrap();
-    assert_eq!(*thinking, vec![true, false, true, false, true, false]);
-    // عنوان المخطّط يحلّ محلّ «هلا» في المحادثة (قيس 2026-10-01: كل المهامّ في الشريط اسمها «هلا»).
-    assert_eq!(*recorder.titles.lock().unwrap(), vec!["تحية قصيرة".to_string()]);
-    assert_eq!(rt.mission().title, "تحية قصيرة");
-    // ومهمّة ليست محادثة يبقى عنوانها كما سمّاه المستخدم.
-    let plain = Arc::new(Recorder::default());
-    let mut rt = MissionRuntime::new(mission("هلا"), RuntimeClock::deterministic(), AgentRegistry::builtin()).with_observer(plain.clone());
-    rt.run(&model);
-    assert!(plain.titles.lock().unwrap().is_empty());
-    assert_eq!(rt.mission().title, "هلا");
-}
 
 #[test]
 fn p08_conversation_the_proposed_title_names_the_conversation_and_never_a_follow_up() {
@@ -331,80 +165,6 @@ fn p08_conversation_a_completed_mission_puts_its_outputs_in_the_library_once() {
     p08.observer.mission_finished(&note(&second, "COMPLETED", true));
     p08.observer.mission_finished(&note(&id, "COMPLETED", true));
     assert_eq!(h.ok("artifact.list", json!({}))["artifacts"].as_array().unwrap().len(), count);
-}
-
-/// نموذج يسجّل ما عرضه عليه زمن التشغيل من متخصّصين وما أعطاه من تعليمات.
-#[derive(Default)]
-struct Specialised {
-    offered: Mutex<Vec<String>>,
-    briefs: Mutex<Vec<String>>,
-}
-
-impl AgentModel for Specialised {
-    fn plan(&self, _objective: &str) -> Result<PlanProposal, ModelError> {
-        Ok(PlanProposal {
-            tasks: vec![PlannedTask {
-                local_key: "analyse".into(),
-                title: "تحليل القوائم".into(),
-                objective: "Analyse the company's financial statements and profitability ratios".into(),
-                task_type: TaskType::Research,
-                depends_on: Vec::new(),
-                dependency_kind: DependencyKind::RequiresSuccess,
-                recommended_role: AgentRole::Researcher,
-            }],
-        })
-    }
-    fn execute(&self, _role: AgentRole, _task_type: TaskType, _objective: &str) -> Result<TaskExecution, ModelError> {
-        Ok(TaskExecution { output_summary: "done".into(), claims: Vec::new(), evidence: Vec::new(), tool_requests: Vec::new(), delegation: None, input_tokens: 1, output_tokens: 1, failed: false })
-    }
-    fn review(&self, _role: AgentRole, _target: &str) -> Result<ReviewResult, ModelError> {
-        Err(ModelError::InvalidOutput("no review".into()))
-    }
-    fn offer_specialists(&self, shortlist: &[(String, String)]) {
-        self.offered.lock().unwrap().extend(shortlist.iter().map(|(id, _)| id.clone()));
-    }
-    fn brief(&self, _objective: &str, brief: &str) {
-        self.briefs.lock().unwrap().push(brief.to_string());
-    }
-}
-
-#[test]
-fn p08_conversation_a_specialist_is_offered_chosen_briefed_and_named_in_the_step() {
-    use polaris_host_core::p03::specialist::SpecialistCatalog;
-    let catalog = SpecialistCatalog::builtin();
-    // محادثة بلا تثبيت: يُعرض على المخطّط ما يناسب الطلب، ويختار زمن التشغيل للعقدة، ويُسرد معرّفه.
-    let model = Specialised::default();
-    let recorder = Arc::new(Recorder::default());
-    let mut rt = MissionRuntime::new(mission("حلّل القوائم المالية للشركة واحسب نسب الربحية"), RuntimeClock::deterministic(), AgentRegistry::builtin())
-        .with_specialists(catalog, None)
-        .with_observer(recorder.clone());
-    rt.run(&model);
-    assert!(model.offered.lock().unwrap().contains(&"finance.financial-analyst".to_string()), "the planner was not offered the analyst");
-    let briefs = model.briefs.lock().unwrap();
-    assert_eq!(briefs.len(), 1);
-    assert!(briefs[0].contains("Financial analyst") && briefs[0].contains("Before you report, make sure that:"));
-    let step = recorder.notes.lock().unwrap().iter().find(|n| n.kind == NarrationKind::Step).cloned().unwrap();
-    assert_eq!(step.detail.as_deref(), Some("finance.financial-analyst"));
-    drop(briefs);
-
-    // متخصّص ثبّته المستخدم يحلّ محلّ الاختيار، ولا تُعرض قائمة.
-    let model = Specialised::default();
-    let mut rt = MissionRuntime::new(mission("حلّل القوائم المالية للشركة"), RuntimeClock::deterministic(), AgentRegistry::builtin()).with_specialists(catalog, Some("writing.poet".into()));
-    rt.run(&model);
-    assert!(model.offered.lock().unwrap().is_empty());
-    assert!(model.briefs.lock().unwrap()[0].contains("Poet"));
-
-    // معرّف مثبَّت مجهول يُهمل، والمسار المغلق (بلا كتالوج) لا يرى قائمة ولا تعليمات.
-    let model = Specialised::default();
-    let mut rt = MissionRuntime::new(mission("حلّل القوائم المالية للشركة"), RuntimeClock::deterministic(), AgentRegistry::builtin()).with_specialists(catalog, Some("made.up".into()));
-    rt.run(&model);
-    assert!(model.briefs.lock().unwrap()[0].contains("Financial analyst"));
-    let model = Specialised::default();
-    let recorder = Arc::new(Recorder::default());
-    let mut rt = MissionRuntime::new(mission("حلّل القوائم المالية للشركة"), RuntimeClock::deterministic(), AgentRegistry::builtin()).with_observer(recorder.clone());
-    rt.run(&model);
-    assert!(model.offered.lock().unwrap().is_empty() && model.briefs.lock().unwrap().is_empty());
-    assert!(recorder.notes.lock().unwrap().iter().all(|n| n.detail.is_none() || n.kind != NarrationKind::Step));
 }
 
 #[test]
@@ -561,45 +321,6 @@ fn p08_conversation_follow_up_suggestions_are_stored_with_the_turn_and_read_back
     let view = h.ok("conversation.get", json!({ "mission_id": id }));
     let kinds: Vec<(String, String)> = view["conversation"]["entries"].as_array().unwrap().iter().map(|e| (e["kind"].as_str().unwrap().to_string(), e["text"].as_str().unwrap().to_string())).collect();
     assert_eq!(kinds, vec![("SUGGESTION".to_string(), "ما عدد سكانها؟".to_string()), ("SUGGESTION".to_string(), "اعرض خريطة".to_string())]);
-}
-
-/// نموذج يسمّي متخصّصًا لم يُعرض عليه (كما فعل النموذج الحقيقي لـ«هلا» في 2026-10-01).
-struct Overreaching;
-
-impl AgentModel for Overreaching {
-    fn plan(&self, _objective: &str) -> Result<PlanProposal, ModelError> {
-        Ok(PlanProposal {
-            tasks: vec![PlannedTask {
-                local_key: "greet".into(),
-                title: "الرد على التحية".into(),
-                objective: "Reply to the user's greeting".into(),
-                task_type: TaskType::Synthesize,
-                depends_on: Vec::new(),
-                dependency_kind: DependencyKind::RequiresSuccess,
-                recommended_role: AgentRole::Builder,
-            }],
-        })
-    }
-    fn execute(&self, _role: AgentRole, _task_type: TaskType, _objective: &str) -> Result<TaskExecution, ModelError> {
-        Ok(TaskExecution { output_summary: "done".into(), claims: Vec::new(), evidence: Vec::new(), tool_requests: Vec::new(), delegation: None, input_tokens: 1, output_tokens: 1, failed: false })
-    }
-    fn review(&self, _role: AgentRole, _target: &str) -> Result<ReviewResult, ModelError> {
-        Err(ModelError::InvalidOutput("no review".into()))
-    }
-    fn specialist_hint(&self, _objective: &str) -> Option<String> {
-        Some("writing.business-writer".into())
-    }
-}
-
-#[test]
-fn p08_conversation_a_specialist_the_planner_was_not_offered_is_refused() {
-    let recorder = Arc::new(Recorder::default());
-    let mut rt = MissionRuntime::new(mission("هلا"), RuntimeClock::deterministic(), AgentRegistry::builtin())
-        .with_specialists(polaris_host_core::p03::specialist::SpecialistCatalog::builtin(), None)
-        .with_observer(recorder.clone());
-    rt.run(&Overreaching);
-    let step = recorder.notes.lock().unwrap().iter().find(|n| n.kind == NarrationKind::Step).cloned().unwrap();
-    assert_eq!(step.detail, None, "a greeting step took a specialist nobody offered");
 }
 
 /// البحث (كما في مانوس): في العنوان والرسائل والأجوبة، بلا اعتبار لفروق الإملاء، بمقطع من النصّ الأصلي.

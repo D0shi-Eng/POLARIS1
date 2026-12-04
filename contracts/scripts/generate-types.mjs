@@ -143,7 +143,8 @@ export async function checkDrift() {
   for (const { file, content } of expected) {
     const target = join(outDir, file);
     if (!existsSync(target)) drift.push(`${file}: missing`);
-    else if (readFileSync(target, "utf8") !== content) drift.push(`${file}: content differs from schema`);
+    // نهايات الأسطر لا تُعدّ انحرافًا: نسخة Windows تُخرج الملف بـCRLF ومحتواه هو نفسه (قِيس 2026-11-15 بعد `git restore`).
+    else if (readFileSync(target, "utf8").replace(/\r\n/g, "\n") !== content.replace(/\r\n/g, "\n")) drift.push(`${file}: content differs from schema`);
   }
   return { modules: expected.length, drift };
 }

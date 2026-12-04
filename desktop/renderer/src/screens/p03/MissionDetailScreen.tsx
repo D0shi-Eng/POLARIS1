@@ -273,7 +273,7 @@ export function MissionDetailScreen({
         {tab === "evidence" && evidenceQuery.value !== null ? (
           <MissionEvidenceTab evidence={evidenceQuery.value} />
         ) : null}
-        {tab === "tools" && phase04 !== undefined ? <MissionToolsTab client={phase04} missionId={missionId} /> : null}
+        {tab === "tools" && phase04 !== undefined ? <MissionToolsTab client={phase04} missionId={missionId} resume={(id) => void client.startMission(id)} /> : null}
         {tab === "memory" && phase05 !== undefined ? <MemoryPanel client={phase05} missionId={missionId} /> : null}
         {tab === "browser" && phase05 !== undefined ? <BrowserSessions client={phase05} missionId={missionId} /> : null}
         {tab === "computer" && phase05 !== undefined ? (

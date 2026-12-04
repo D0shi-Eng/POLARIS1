@@ -67,7 +67,7 @@ impl RealPlatform {
     }
 
     fn catalog_at(runtimes: &Path) -> RuntimeCatalog {
-        RuntimeCatalog { powershell: None, python_source: polaris_host_win::discovery::find_python_source(), runtimes_root: Some(runtimes.to_path_buf()) }
+        RuntimeCatalog { powershell: None, python_source: polaris_host_win::discovery::find_python_source(), runtimes_root: Some(runtimes.to_path_buf()), node_source: None }
     }
 
     /// مضيف بصندوق المنتج الحقيقي. `model` خادم تجهيزة للضوابط، أو لا شيء لمزوّد حقيقي يُربط بعده.

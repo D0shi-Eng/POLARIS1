@@ -41,7 +41,7 @@ pub fn phase08_platform() -> Phase08Platform {
     let browser: Arc<dyn BrowserProcessPort> = Arc::new(UnavailableBrowser("the real browser engine is implemented on Windows only"));
     Phase08Platform {
         sandbox,
-        catalog: RuntimeCatalog { powershell: discovery::powershell_path(), python_source: discovery::find_python_source(), runtimes_root: None },
+        catalog: RuntimeCatalog { powershell: discovery::powershell_path(), python_source: discovery::find_python_source(), runtimes_root: None, node_source: discovery::find_node_source() },
         pdf_font: discovery::pdf_font(),
         // CP-03-4: تشغيل بمجلد بيانات مستبدَل يصدّر تحته، لا في مستندات المستخدم.
         export_root: crate::platform::isolated_export_root(crate::platform::data_dir_override().as_deref()).or_else(discovery::export_root),

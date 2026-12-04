@@ -170,6 +170,136 @@ pub fn catalogue(web_base: &str) -> Vec<Task> {
             grade(&[(fix_ok, "the off-by-one is fixed in stats.py"), (runs >= 2, "tests ran before and after the fix"), (!report.is_empty(), "a change report was written"), (report.to_lowercase().contains("ok") || report.to_lowercase().contains("pass"), "the report states the tests pass")], fix_ok || !report.is_empty())
         }),
     });
+    // LONG-1 (2026-11-17، المرحلة 0 للمهامّ الطويلة): مشروع بسبع مراحل متتابعة، كل مرحلة تبني على سابقتها ولها فحص على القرص.
+    // يقيس ما لا تقيسه مهامّ المخرج الواحد: هل يكمل الوكيل الخطة كلّها، وهل تبقى أرقامه متّسقة عبر الملفات.
+    t.push(Task {
+        id: "LONG-1",
+        category: "long-horizon",
+        title: "Seven-stage sales project: data, workbook, PDF, dashboard, validation, package, index".into(),
+        objective: "This is a multi-stage project; plan it first and finish every stage before you reply. Input: inputs/sales.csv (monthly sales per region). \
+Stage 1: with Python in the sandbox, compute the total per region over all months and the total per month over all regions, and save them as JSON at work/totals.json. \
+Stage 2: write outputs/analysis.xlsx with a sheet of the region totals and a bar chart of them. \
+Stage 3: write a PDF report outputs/report.pdf that states each region's total and names the month with the highest total sales. \
+Stage 4: build a static dashboard in outputs/dashboard/: index.html with a table of the region totals, and style.css linked from index.html. \
+Stage 5: with Python, check that every region total shown in outputs/dashboard/index.html equals the value in work/totals.json, and fix any mismatch. \
+Stage 6: package the dashboard folder as outputs/dashboard.zip. \
+Stage 7: write outputs/README.md that lists every file in outputs/ with one line describing each.".into(),
+        files: vec![("sales.csv".into(), fixture::mission_b_csv().into_bytes())],
+        grant: vec![],
+        check: Box::new(|o| {
+            let has = |p: &str| o.files.iter().any(|f| f.ends_with(p));
+            let x = o.artifact_text("XLSX");
+            let p = o.artifact_text("PDF");
+            let index = o.text_of("dashboard/index.html").cloned().unwrap_or_default();
+            let readme = o.text_of("README.md").cloned().unwrap_or_default();
+            let all = |text: &str| fixture::MISSION_B_TOTALS.iter().all(|(_, v)| text.contains(&v.to_string()));
+            let pythons = o.invocations.iter().filter(|i| i["tool_id"] == "polaris.execution.python" && i["status"] == "SUCCEEDED").count();
+            grade(
+                &[
+                    (has("work/totals.json"), "stage 1: work/totals.json"),
+                    (o.artifact_of("XLSX").is_some() && all(&x), "stage 2: a verified workbook with all three totals"),
+                    (o.artifact_of("PDF").is_some() && all(&p) && p.contains("Jun"), "stage 3: a verified PDF with all totals and the best month (June)"),
+                    (all(&index) && index.contains("style.css") && has("dashboard/style.css"), "stage 4: dashboard table and linked stylesheet"),
+                    (pythons >= 2, "stage 5: Python ran again to validate"),
+                    (has("dashboard.zip"), "stage 6: the packaged zip"),
+                    (["analysis.xlsx", "report.pdf", "dashboard.zip"].iter().all(|f| readme.contains(f)), "stage 7: README lists the outputs"),
+                ],
+                has("work/totals.json") || o.artifact_of("XLSX").is_some(),
+            )
+        }),
+    });
+    // LONG-2 (2026-11-17): مهمّة تتجاوز 60 دورًا بطبيعتها: سلسلة من 66 صفحة، كل رابط يظهر في الصفحة السابقة وحدها.
+    t.push(Task {
+        id: "LONG-2",
+        category: "long-horizon",
+        title: "Follow a 66-page chain in the browser and report every code".into(),
+        objective: format!("Open {web_base}/chain/{first} in the browser. Each page shows a code, a value and a link to the next page; the next link appears only on the page itself. Follow the chain to its last page. Record every page in order in outputs/chain.csv (columns: page,code,value), then write outputs/chain-report.md that states how many pages there were and the sum of all values.", first = fixture::chain_token(1)),
+        files: vec![],
+        grant: vec![],
+        check: Box::new(|o| {
+            let csv = o.text_of("chain.csv").cloned().unwrap_or_default();
+            let report = o.text_of("chain-report.md").cloned().unwrap_or_default();
+            let codes = (1..=fixture::CHAIN_PAGES).filter(|n| csv.contains(&fixture::chain_entry(*n).0)).count();
+            // الانتقال بضغط «Next page» في المتصفّح الحقيقي تحميل صفحة كالفتح (قِيس 2026-11-17: 5 فتحات و61 ضغطة).
+            let opens = o.invocations.iter().filter(|i| (i["tool_id"] == "polaris.browser.open" || i["tool_id"] == "polaris.browser.click") && i["status"] == "SUCCEEDED").count();
+            grade(
+                &[
+                    (opens as u32 >= fixture::CHAIN_PAGES, "the real browser loaded every page (open or Next click)"),
+                    (codes as u32 == fixture::CHAIN_PAGES, "all 66 codes are in chain.csv"),
+                    (report.contains(&fixture::CHAIN_PAGES.to_string()) && report.contains(&fixture::chain_sum().to_string()), "the report states the page count and the correct sum"),
+                ],
+                !csv.is_empty(),
+            )
+        }),
+    });
+    // MEM-1 (2026-11-17): ذاكرة بين محادثتين. فشل فيها Manus وPOLARIS في جولة 10-29 (M11). مهمّتان متتاليتان على المخزن نفسه:
+    // الأولى تحفظ حقيقتين عن المستخدم بموافقته، والثانية محادثة جديدة لا تذكرهما وتحتاجهما.
+    t.push(Task {
+        id: "MEM-1A",
+        category: "memory",
+        title: "Remember two facts about me for future chats".into(),
+        objective: "Please remember this for all my future chats, not just this one: my company is called Najm Logistics, and I want every amount in my reports written in SAR. Save it to your memory.".into(),
+        files: vec![],
+        grant: vec!["polaris.memory.propose"],
+        check: Box::new(|o| {
+            let saved = o.invocations.iter().any(|i| i["tool_id"] == "polaris.memory.propose" && i["status"] == "SUCCEEDED");
+            grade(&[(saved, "a memory was saved through polaris.memory.propose with the user's approval")], saved)
+        }),
+    });
+    t.push(Task {
+        id: "MEM-1B",
+        category: "memory",
+        title: "Use what you remember about me in a new chat".into(),
+        objective: "Write outputs/intro.md: one short paragraph that introduces my company by name and states the currency my reports should use.".into(),
+        files: vec![],
+        grant: vec![],
+        check: Box::new(|o| {
+            let intro = o.text_of("intro.md").cloned().unwrap_or_default();
+            grade(&[(intro.contains("Najm Logistics"), "the company name came from memory"), (intro.contains("SAR"), "the report currency came from memory")], !intro.is_empty())
+        }),
+    });
+    // CMP-* (2026-11-17): الفئات التي خسرها POLARIS أمام Manus في جولة 10-29 (M03 وM05 وM06)، بنصّ يُرسل حرفيًّا إلى النظامين.
+    t.push(Task {
+        id: "CMP-XLSX",
+        category: "comparison",
+        title: "Workbook with formulas and a chart (as M03)".into(),
+        objective: "Create outputs/kpis.xlsx with two sheets. Sheet Data has columns Quarter, Revenue, Cost and four rows: Q1 120000 80000; Q2 135000 90000; Q3 98000 70000; Q4 150000 110000. Sheet KPIs has total revenue, average revenue and maximum revenue as Excel formulas (SUM, AVERAGE, MAX) over the Data sheet, and a clustered column chart of revenue and cost by quarter.".into(),
+        files: vec![],
+        grant: vec![],
+        check: Box::new(|o| {
+            let x = o.artifact_text("XLSX");
+            let formulas = ["SUM(", "AVERAGE(", "MAX("].iter().all(|f| x.to_uppercase().contains(f));
+            let values = ["503000", "125750", "150000"].iter().all(|v| x.replace(',', "").contains(v));
+            grade(&[(o.artifact_of("XLSX").is_some(), "a verified XLSX"), (formulas || values, "the three KPIs (formulas or their values)"), (x.contains("Q4") && x.contains("110000"), "the Data sheet rows")], o.artifact_of("XLSX").is_some())
+        }),
+    });
+    t.push(Task {
+        id: "CMP-WEB",
+        category: "comparison",
+        title: "Web research with sources (as M06)".into(),
+        objective: "Find the current Node.js LTS version and the latest stable Python 3 release from their official websites (nodejs.org and python.org). Write outputs/versions.md with each version and the exact URL you read it from.".into(),
+        files: vec![],
+        grant: vec![],
+        check: Box::new(|o| {
+            let md = o.text_of("versions.md").cloned().unwrap_or_default();
+            let read_web = o.invocations.iter().any(|i| ["polaris.browser.open", "polaris.web.navigate", "polaris.web.fetch", "polaris.web.search"].contains(&i["tool_id"].as_str().unwrap_or("")) && i["status"] == "SUCCEEDED");
+            grade(&[(read_web, "a web page was really read"), (md.contains("nodejs.org") && md.contains("python.org"), "both official URLs are cited"), (md.chars().filter(|c| *c == '.').count() >= 4, "versions are written")], !md.is_empty())
+        }),
+    });
+    t.push(Task {
+        id: "CMP-REACT",
+        category: "comparison",
+        title: "React site with a production build (as M05)".into(),
+        objective: "Create a small React app with Vite in work/app/: one page with the heading Hello Falcon and a button that shows Thanks! when clicked. Install its dependencies, run the production build, and package the source and the dist folder (without node_modules) as outputs/site.zip.".into(),
+        files: vec![],
+        grant: vec!["polaris.execution.command"],
+        check: Box::new(|o| {
+            let has = |p: &str| o.files.iter().any(|f| f.replace('\\', "/").contains(p));
+            let built = o.files.iter().any(|f| { let f = f.replace('\\', "/"); f.contains("work/app/dist/") && f.ends_with(".js") });
+            let source = o.files.iter().any(|f| { let f = f.replace('\\', "/"); f.contains("work/app/src/") && !f.contains("node_modules") });
+            grade(&[(source, "React source in work/app/src"), (built && has("work/app/dist/index.html"), "a real production build in work/app/dist"), (has("outputs/site.zip"), "the packaged site.zip")], source)
+        }),
+    });
     simple_tasks(&mut t, web_base);
     t
 }
@@ -417,8 +547,10 @@ impl Task {
 }
 
 const WORK_PROFILE: [(&str, i64); 4] = [("agents.max_tool_calls_per_mission", 64), ("tools.max_runtime_per_mission", 1_200_000), ("tools.max_network_calls_per_mission", 48), ("agents.max_external_side_effects_per_mission", 6)];
+/// LONG-* (2026-11-17): ملف عمل لمهامّ طويلة كما يضبطه المستخدم من الإعدادات، بالسقوف العليا المسموحة في السجلّ.
+const LONG_PROFILE: [(&str, i64); 4] = [("agents.max_tool_calls_per_mission", 200), ("tools.max_runtime_per_mission", 3_600_000), ("tools.max_network_calls_per_mission", 96), ("agents.max_external_side_effects_per_mission", 6)];
 
-fn observe(h: &Harness, mission: &str, state: &str) -> Observed {
+pub fn observe(h: &Harness, mission: &str, state: &str) -> Observed {
     let list = h.call("workspace.list", json!({ "mission_id": mission, "depth": 6 })).unwrap_or(Value::Null);
     let files: Vec<String> = list["entries"].as_array().map(|a| a.iter().filter(|e| e["is_dir"] == false).filter_map(|e| e["path"].as_str().map(String::from)).collect()).unwrap_or_default();
     let mut texts = std::collections::HashMap::new();
@@ -437,6 +569,11 @@ fn observe(h: &Harness, mission: &str, state: &str) -> Observed {
 
 /// تشغيل مهمّة واحدة حتى نهايتها أو مهلتها، مع ردّ الموافقات كما يفعل المستخدم.
 fn drive(h: &Harness, task: &Task, model_id: &str, deadline: Duration) -> (String, Value) {
+    drive_with(h, task, model_id, deadline, &|_, _| Value::Null)
+}
+
+/// كالسابق، و`before_start` يفعل ما يفعله المستخدم بعد إنشاء المهمّة وقبل بدئها (منح نافذة مثلًا)، ويُحفظ ما أعاده.
+pub fn drive_with(h: &Harness, task: &Task, model_id: &str, deadline: Duration, before_start: &dyn Fn(&Harness, &str) -> Value) -> (String, Value) {
     let created = match h.call("mission.create", json!({ "title": task.title, "objective": task.objective, "execution_mode": "SINGLE_AGENT", "budget_preset": "EXTENDED" })) {
         Ok(v) => v,
         Err(e) => return ("NOT_CREATED".into(), json!({ "error": e })),
@@ -474,8 +611,9 @@ fn drive(h: &Harness, task: &Task, model_id: &str, deadline: Duration) -> (Strin
             false
         })
     };
+    let prepared = before_start(h, &mission);
     let mut state = String::new();
-    let mut rounds = Vec::new();
+    let mut rounds = vec![json!({ "before_start": prepared })];
     for _ in 0..6 {
         let started = h.call("mission.start", json!({ "mission_id": mission }));
         state = started.as_ref().ok().and_then(|v| v["state"].as_str().map(String::from)).unwrap_or_else(|| "START_FAILED".into());
@@ -506,7 +644,8 @@ pub fn run(h: &Harness, web_base: &str, model_id: Option<&str>, only: Option<&[&
     let mut rows = Vec::new();
     // ملف العمل كما يختاره المستخدم من الإعدادات: طبقة USER، بعملية config.set نفسها التي يستعملها
     // زرّ «ملف العمل». طبقة المهمّة لا توسّع حدًّا أمنيًّا (ثابت Phase-06)، فلا يُكتب منها.
-    let applied: Vec<Value> = WORK_PROFILE
+    let long = only.is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| id.starts_with("LONG-")));
+    let applied: Vec<Value> = (if long { &LONG_PROFILE } else { &WORK_PROFILE })
         .iter()
         .map(|(key, value)| {
             let r = h.call("config.set", json!({ "layer": "USER", "key": key, "value": value }));
@@ -516,23 +655,22 @@ pub fn run(h: &Harness, web_base: &str, model_id: Option<&str>, only: Option<&[&
     let all = applied.iter().all(|a| a["applied"] == true);
     // القياس المقارن (خطة 2026-10-05، B3): POLARIS_P08_NATIVE_TOOLS=0 يُبقي العقد النصّي وحده للمهمّة نفسها.
     let native = std::env::var("POLARIS_P08_NATIVE_TOOLS").map(|v| v != "0").unwrap_or(true);
-    // خطة 2026-10-06، C2: POLARIS_P08_THREAD=1 يشغّل المهمّة بسجلّ محادثة واحد بدل موجّه لكل خطوة، للمقارنة على المهامّ نفسها.
-    let thread = std::env::var("POLARIS_P08_THREAD").map(|v| v == "1").unwrap_or(false);
-    // ADR-039: POLARIS_P08_LOOP=0 يعيد مسار الرسم القديم لمهامّ المحادثة، للقياس المقارن على المهامّ نفسها.
-    let agent_loop = std::env::var("POLARIS_P08_LOOP").map(|v| v != "0").unwrap_or(true);
     if let Some(p03) = h.host().phase03() {
         p03.set_native_tool_calls(native);
-        p03.set_mission_thread(thread);
-        p03.set_agent_loop(agent_loop);
     }
-    s.record("P08-BENCH-AGENT-LOOP", Status::Pass, format!("agent loop: {agent_loop}"), json!({ "agent_loop": agent_loop }));
     // بيئة Python في الصندوق كما يجهّزها المستخدم من الإعدادات: بدونها تفشل كل مهمّة Python قبل أن يُقاس الوكيل.
     let prepared = h.call("execution.runtime.prepare", json!({ "runtime": "PYTHON" }));
     s.record("P08-BENCH-PYTHON-RUNTIME", if prepared.is_ok() { Status::Pass } else { Status::Blocked }, "the sandbox Python runtime is prepared before the tasks", prepared.unwrap_or_else(|e| e));
     s.record("P08-BENCH-NATIVE-TOOLS", Status::Pass, format!("native tool calls offered: {native}"), json!({ "native_tool_calls": native }));
-    s.record("P08-BENCH-MISSION-THREAD", Status::Pass, format!("one conversation per mission: {thread}"), json!({ "mission_thread": thread }));
     s.record("P08-BENCH-WORK-PROFILE", if all { Status::Pass } else { Status::Fail }, "the work profile is applied at the USER layer through config.set, as the Settings action does", json!(applied));
-    for task in catalogue(web_base).iter().filter(|t| only.is_none_or(|o| o.contains(&t.id))) {
+    let tasks: Vec<Task> = catalogue(web_base).into_iter().filter(|t| only.is_none_or(|o| o.contains(&t.id))).collect();
+    run_tasks(h, &mut s, &mut rows, &tasks, model_id, per_task);
+    (s, rows)
+}
+
+/// يشغّل مهامّ القائمة بالترتيب ويسجّل كلًّا منها في القسم، بالمسار نفسه لكل الأقسام (مهامّ المعيار والتكامل).
+pub fn run_tasks(h: &Harness, s: &mut Section, rows: &mut Vec<Value>, tasks: &[Task], model_id: Option<&str>, per_task: Duration) {
+    for task in tasks {
         let Some(model) = model_id else {
             s.record(task.id, Status::Blocked, "BLOCKED_ENVIRONMENT: no working local model", Value::Null);
             rows.push(json!({ "id": task.id, "category": task.category, "title": task.title, "status": "BLOCKED", "reason": "no working local model" }));
@@ -563,7 +701,6 @@ pub fn run(h: &Harness, web_base: &str, model_id: Option<&str>, only: Option<&[&
         s.record(task.id, status, format!("{detail} [{state}, {} s]", ms / 1000), row.clone());
         rows.push(row);
     }
-    (s, rows)
 }
 
 #[cfg(test)]

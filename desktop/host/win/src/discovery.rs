@@ -55,6 +55,20 @@ pub fn find_python_source() -> Option<PathBuf> {
     std::env::split_paths(&path).find(|d| !d.to_string_lossy().contains("WindowsApps") && is_base_python(d))
 }
 
+/// DEF-35 (Node، 2026-11-17): مجلد Node.js المثبّت (مصدر النسخ). المسار المعتاد أولًا، ثم PATH بلا مجلدات WindowsApps.
+pub fn find_node_source() -> Option<PathBuf> {
+    for var in ["ProgramFiles", "ProgramW6432"] {
+        if let Some(pf) = std::env::var_os(var) {
+            let dir = PathBuf::from(pf).join("nodejs");
+            if dir.join("node.exe").is_file() {
+                return Some(dir);
+            }
+        }
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find(|d| !d.to_string_lossy().contains("WindowsApps") && d.join("node.exe").is_file())
+}
+
 pub fn windows_dir() -> Option<PathBuf> {
     std::env::var_os("SystemRoot").or_else(|| std::env::var_os("windir")).map(PathBuf::from)
 }

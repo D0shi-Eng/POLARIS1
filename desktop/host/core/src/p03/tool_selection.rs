@@ -116,7 +116,7 @@ pub fn wanted_groups(objective: &str) -> Vec<ToolGroup> {
         .requirements
         .iter()
         .filter_map(|r| match &r.kind {
-            RequirementKind::Artifact { format, .. } => Some(*format),
+            RequirementKind::Artifact { format, .. } | RequirementKind::ArtifactOfFormat { format } => Some(*format),
             _ => None,
         })
         .collect();

@@ -59,6 +59,8 @@ pub struct Phase04 {
     /// المهارة المعروضة على الوكيل افتراضيًّا (Phase-08: مهارة العمل الوكيلي التي تضمّ أدوات
     /// المراحل السابقة كلها). تُثبَّت مرة واحدة من التركيب، ولا يغيّرها وكيل ولا عارض.
     preferred_skill: std::sync::OnceLock<String>,
+    /// مهارات التكامل التي تعرض حلقة الوكيل أدواتها بجانب الافتراضية. تُثبَّت مرة من التركيب.
+    integration_skills: std::sync::OnceLock<Vec<String>>,
 }
 
 /// مراقب نشاط الأدوات. يُنادى بعد أن تقرّر البوابة، فلا يستطيع أن يغيّر قرارًا.
@@ -218,7 +220,7 @@ impl Phase04 {
         }
 
         let gateway = Arc::new(ToolGateway::new(state, config.audit.clone(), config.clock.clone(), config.evidence));
-        Ok(Self { repository, gateway, mcp, clock: config.clock, audit: config.audit, observer: std::sync::OnceLock::new(), preferred_skill: std::sync::OnceLock::new() })
+        Ok(Self { repository, gateway, mcp, clock: config.clock, audit: config.audit, observer: std::sync::OnceLock::new(), preferred_skill: std::sync::OnceLock::new(), integration_skills: std::sync::OnceLock::new() })
     }
 
     /// يركّب مراقب النشاط مرّة واحدة.
@@ -865,6 +867,17 @@ impl Phase04 {
     /// يثبّت المهارة الافتراضية. مرة واحدة: المحاولة الثانية تُرفض.
     pub fn prefer_skill(&self, skill_id: &str) -> bool {
         self.preferred_skill.set(skill_id.to_string()).is_ok()
+    }
+
+    /// يثبّت مهارات التكامل. مرة واحدة: المحاولة الثانية تُرفض.
+    pub fn set_integration_skills(&self, skill_ids: &[&str]) -> bool {
+        self.integration_skills.set(skill_ids.iter().map(|s| s.to_string()).collect()).is_ok()
+    }
+
+    /// مهارات التكامل المسجَّلة والمفعّلة الآن، بترتيب التركيب.
+    pub fn integration_skills(&self) -> Vec<String> {
+        let Some(ids) = self.integration_skills.get() else { return Vec::new() };
+        self.locked().ok().map(|s| ids.iter().filter(|id| s.skills.get(id).is_some_and(|skill| skill.enabled)).cloned().collect()).unwrap_or_default()
     }
 
     /// وصف أداة مسجَّلة (الاسم والوصف)، لتعريف الوكيل بما يستطيع اقتراحه. للعرض لا للتنفيذ.

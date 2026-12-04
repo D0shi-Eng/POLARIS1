@@ -33,6 +33,174 @@ pub struct RuntimeCatalog {
     pub python_source: Option<PathBuf>,
     /// المجلد الذي تُنسخ إليه البيئة داخل بيانات POLARIS.
     pub runtimes_root: Option<PathBuf>,
+    /// DEF-35 (Node، 2026-11-17): مجلد Node.js على الجهاز (المصدر). لا يُشغَّل منه شيء؛ يُنسخ كما تُنسخ Python.
+    pub node_source: Option<PathBuf>,
+}
+
+/// نسخة Node التي يملكها POLARIS. `npm_version` من حزمة npm المرافقة (لا يُشغَّل شيء لقراءته).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NodeRuntime {
+    pub home: PathBuf,
+    pub executable: PathBuf,
+    pub npm_version: String,
+}
+
+/// اسم طبقة توافق Node داخل نسخة Node المملوكة.
+pub const NODE_COMPAT_FILE: &str = "polaris-sandbox-compat.js";
+
+/// DEF-35 (Node، قِيس 2026-11-17 في AppContainer الحقيقي): `fs.realpathSync` ومحمّل الوحدات وnpm يفحصون كل مجلد في المسار من
+/// جذر القرص (`lstat('C:\')`)، وهوية الصندوق لا تملك قراءة الجذر ولا آباء المساحة، فينهار Node بـ `EPERM`. هذه الطبقة تُحمَّل
+/// بـ `--require` (مع `--preserve-symlinks` حتى يُحمَّل ملفها نفسه بلا تتبّع)، ولا تفتح شيئًا: حين يُرفض فحص مجلدٍ هو أبٌ لمسار
+/// مسموح (المساحة، ونسخة Node، والمجلد المؤقت) تعيد وصف مجلد المساحة نفسه بدل الخطأ، وتتبّع المسار الحقيقي يرجع إلى
+/// `realpathSync.native` (يفتح الملف نفسه فقط). كل خطأ آخر، وكل مسار ليس أبًا، يبقى كما هو.
+pub const NODE_COMPAT_JS: &str = r#"'use strict';
+// POLARIS sandbox compatibility layer for Node (generated; do not edit).
+const fs = require('fs');
+const path = require('path');
+if (process.env.POLARIS_EXECUTION === '1' && process.platform === 'win32') {
+  const norm = (p) => {
+    let r = path.resolve(String(p)).toLowerCase();
+    while (r.length > 3 && (r.endsWith(path.sep) || r.endsWith('/'))) r = r.slice(0, -1);
+    return r;
+  };
+  const roots = [process.env.POLARIS_WORKSPACE, path.dirname(process.execPath), process.env.TEMP, process.env.TMP].filter(Boolean).map(norm);
+  const anchor = process.env.POLARIS_WORKSPACE || path.dirname(process.execPath);
+  const isAncestor = (p) => {
+    let r;
+    try { r = norm(p instanceof URL ? p.pathname.replace(/^\//, '') : p); } catch (_) { return false; }
+    const prefix = r.endsWith(path.sep) ? r : r + path.sep;
+    return roots.some((root) => root !== r && root.startsWith(prefix));
+  };
+  const denied = (e) => e && (e.code === 'EPERM' || e.code === 'EACCES');
+  const dirStats = () => fs.statSync(anchor);
+  for (const name of ['lstatSync', 'statSync']) {
+    const original = fs[name];
+    fs[name] = function (p, options) {
+      try { return original.call(fs, p, options); } catch (e) { if (denied(e) && isAncestor(p)) return dirStats(); throw e; }
+    };
+  }
+  for (const name of ['lstat', 'stat']) {
+    const original = fs[name];
+    fs[name] = function (p, options, callback) {
+      const cb = typeof options === 'function' ? options : callback;
+      const opts = typeof options === 'function' ? undefined : options;
+      return original.call(fs, p, opts, (e, st) => { if (denied(e) && isAncestor(p)) { try { return cb(null, dirStats()); } catch (x) { return cb(x); } } cb(e, st); });
+    };
+    const promised = fs.promises[name];
+    fs.promises[name] = async function (p, options) {
+      try { return await promised.call(fs.promises, p, options); } catch (e) { if (denied(e) && isAncestor(p)) return dirStats(); throw e; }
+    };
+  }
+  const realSync = fs.realpathSync;
+  const nativeSync = fs.realpathSync.native;
+  const patchedSync = function (p, options) {
+    try { return realSync.call(fs, p, options); } catch (e) { if (denied(e)) return nativeSync.call(fs, p, options); throw e; }
+  };
+  patchedSync.native = nativeSync;
+  fs.realpathSync = patchedSync;
+  const realAsync = fs.realpath;
+  const nativeAsync = fs.realpath.native;
+  const patchedAsync = function (p, options, callback) {
+    const cb = typeof options === 'function' ? options : callback;
+    const opts = typeof options === 'function' ? undefined : options;
+    return realAsync.call(fs, p, opts, (e, resolved) => (denied(e) ? nativeAsync.call(fs, p, opts, cb) : cb(e, resolved)));
+  };
+  patchedAsync.native = nativeAsync;
+  fs.realpath = patchedAsync;
+  const realPromise = fs.promises.realpath;
+  fs.promises.realpath = async function (p, options) {
+    try { return await realPromise.call(fs.promises, p, options); } catch (e) { if (denied(e)) return nativeSync.call(fs, p, options); throw e; }
+  };
+
+  // Child processes. AppContainer cannot create the named pipes libuv makes for a child's stdio, and libuv retries that
+  // forever, freezing the whole process. A child that needs pipes (the default 'pipe' stdio, 'overlapped', or an IPC
+  // channel) fails at once with EPERM and a reason; 'inherit', 'ignore' and stream stdio start as before.
+  const cp = require('child_process');
+  const piped = (stdio, fork) => {
+    if (fork) return true;
+    if (stdio === undefined || stdio === null) return true;
+    if (typeof stdio === 'string') return stdio === 'pipe' || stdio === 'overlapped';
+    if (!Array.isArray(stdio)) return false;
+    for (let i = 0; i < Math.max(3, stdio.length); i += 1) {
+      const slot = stdio[i];
+      if ((i < 3 && (slot === undefined || slot === null)) || slot === 'pipe' || slot === 'overlapped' || slot === 'ipc') return true;
+    }
+    return false;
+  };
+  const refusal = (file) => Object.assign(
+    new Error('POLARIS sandbox: Windows does not let this sandbox create the pipes a child process needs, so ' + String(file) +
+      ' cannot be started with piped output. Run the program directly as its own command, with output to the console. ' +
+      'Tools that run a helper process (esbuild, Vite 7 or older) cannot build here; Vite 8 or later builds in-process.'),
+    { code: 'EPERM', errno: -4048, syscall: 'spawn ' + String(file), path: String(file) });
+  const optionsOf = (args, at) => {
+    for (let i = at; i < args.length; i += 1) {
+      if (args[i] && typeof args[i] === 'object' && !Array.isArray(args[i])) return args[i];
+    }
+    return {};
+  };
+  const failedChild = (file, callback) => {
+    const child = new cp.ChildProcess();
+    const error = refusal(file);
+    process.nextTick(() => {
+      if (typeof callback === 'function') callback(error, '', '');
+      if (child.listenerCount('error') > 0) child.emit('error', error);
+      child.emit('close', -4048, null);
+    });
+    return child;
+  };
+  // The low-level door every asynchronous child goes through, including code that reached child_process internals
+  // without the exported functions (measured 2026-11-17: npm install froze in a native loop inside a mission).
+  const proto = cp.ChildProcess.prototype;
+  const lowSpawn = proto.spawn;
+  proto.spawn = function (options) {
+    const stdio = options && options.stdio;
+    const list = Array.isArray(stdio) ? stdio : [stdio, stdio, stdio];
+    const needs = list.some((s, i) => (i < 3 && (s === undefined || s === null)) || s === 'pipe' || s === 'overlapped' || s === 'ipc' || (s && typeof s === 'object' && (s.type === 'pipe' || s.type === 'overlapped' || s.type === 'ipc')));
+    if (needs) throw refusal(options && options.file);
+    return lowSpawn.call(this, options);
+  };
+  const original = { spawn: cp.spawn, exec: cp.exec, execFile: cp.execFile, fork: cp.fork, spawnSync: cp.spawnSync, execSync: cp.execSync, execFileSync: cp.execFileSync };
+  cp.spawn = function (file, ...rest) { return piped(optionsOf(rest, 0).stdio, false) ? failedChild(file) : original.spawn.call(cp, file, ...rest); };
+  cp.fork = function (file, ...rest) { return failedChild(file); };
+  cp.exec = function (command, ...rest) {
+    const callback = rest.find((a) => typeof a === 'function');
+    return piped(optionsOf(rest, 0).stdio, false) ? failedChild(command, callback) : original.exec.call(cp, command, ...rest);
+  };
+  cp.execFile = function (file, ...rest) {
+    const callback = rest.find((a) => typeof a === 'function');
+    return piped(optionsOf(rest, 0).stdio, false) ? failedChild(file, callback) : original.execFile.call(cp, file, ...rest);
+  };
+  cp.spawnSync = function (file, ...rest) {
+    if (!piped(optionsOf(rest, 0).stdio, false)) return original.spawnSync.call(cp, file, ...rest);
+    const error = refusal(file);
+    return { pid: 0, output: [null, Buffer.alloc(0), Buffer.alloc(0)], stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), status: null, signal: null, error };
+  };
+  cp.execSync = function (command, ...rest) {
+    if (!piped(optionsOf(rest, 0).stdio, false)) return original.execSync.call(cp, command, ...rest);
+    throw refusal(command);
+  };
+  cp.execFileSync = function (file, ...rest) {
+    if (!piped(optionsOf(rest, 0).stdio, false)) return original.execFileSync.call(cp, file, ...rest);
+    throw refusal(file);
+  };
+}
+"#;
+
+/// يكتب طبقة توافق Node في نسخة Node إن غابت أو اختلفت.
+fn install_node_compat(home: &Path) -> Result<(), String> {
+    let target = home.join(NODE_COMPAT_FILE);
+    if fs::read_to_string(&target).ok().as_deref() == Some(NODE_COMPAT_JS) {
+        return Ok(());
+    }
+    fs::write(&target, NODE_COMPAT_JS).map_err(|e| e.to_string())
+}
+
+fn npm_version(home: &Path) -> String {
+    fs::read_to_string(home.join("node_modules").join("npm").join("package.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("version").and_then(|x| x.as_str()).map(String::from))
+        .unwrap_or_else(|| "unknown".into())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,6 +267,56 @@ impl RuntimeCatalog {
         }
         self.provision_python()?;
         self.python().map(|ready| (ready, true)).ok_or_else(|| "Python was copied but its interpreter was not found".into())
+    }
+
+    /// نسخة Node الجاهزة إن أُعدّت. لا يُنشئ شيئًا.
+    pub fn node(&self) -> Option<NodeRuntime> {
+        let root = self.runtimes_root.as_ref()?.join("node");
+        if !root.join("POLARIS-RUNTIME.json").is_file() {
+            return None;
+        }
+        let exe = root.join("node.exe");
+        exe.is_file().then(|| NodeRuntime { npm_version: npm_version(&root), executable: exe, home: root })
+    }
+
+    /// هل يمكن أن تتوفّر Node الآن؟ جاهزة، أو مثبّتة على الجهاز فتُعدّ عند أول استعمال.
+    pub fn node_preparable(&self) -> bool {
+        self.node().is_some() || (self.runtimes_root.is_some() && self.node_source.as_deref().is_some_and(|s| s.join("node.exe").is_file()))
+    }
+
+    /// النسخة الجاهزة، أو إعدادها الآن من Node الجهاز (نسخ محلي، بلا شبكة). يعيد النسخة وهل أُعدّت في هذا النداء.
+    pub fn ensure_node(&self) -> Result<(NodeRuntime, bool), String> {
+        static PREPARING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        if let Some(ready) = self.node() {
+            install_node_compat(&ready.home)?;
+            return Ok((ready, false));
+        }
+        let Some(source) = self.node_source.as_ref().filter(|s| s.join("node.exe").is_file()) else {
+            return Err("Node.js is not installed on this computer: the user can install Node.js LTS for Windows, and POLARIS prepares it on first use".into());
+        };
+        let runtimes = self.runtimes_root.as_ref().ok_or("the runtimes folder is not configured")?;
+        let _guard = PREPARING.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(ready) = self.node() {
+            install_node_compat(&ready.home)?;
+            return Ok((ready, false));
+        }
+        let target = runtimes.join("node");
+        let staging = runtimes.join(format!(".node-staging-{}", crate::ids::new_uuid_v4()));
+        fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+        let (mut files, mut bytes) = (0usize, 0u64);
+        // حزم npm تُنسخ كاملة: لا تخطّي لمجلدات بأسمائها كما في Python (مجلد `test` قد يكون جزءًا من حزمة).
+        if let Err(e) = copy_tree_skipping(source, &staging, &mut files, &mut bytes, &[]) {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(e);
+        }
+        install_node_compat(&staging)?;
+        let manifest = serde_json::json!({ "source": label(source), "files": files, "bytes": bytes, "npm": npm_version(&staging) });
+        fs::write(staging.join("POLARIS-RUNTIME.json"), manifest.to_string()).map_err(|e| e.to_string())?;
+        if target.exists() {
+            fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
+        }
+        fs::rename(&staging, &target).map_err(|e| e.to_string())?;
+        self.node().map(|ready| (ready, true)).ok_or_else(|| "Node.js was copied but node.exe was not found".into())
     }
 
     /// يعدّ نسخة Python من المصدر. إعادة الإعداد مع نسخة قائمة لا تنسخ من جديد.
@@ -180,10 +398,15 @@ fn label(path: &Path) -> String {
 }
 
 fn copy_tree(from: &Path, to: &Path, files: &mut usize, bytes: &mut u64) -> Result<(), String> {
+    copy_tree_skipping(from, to, files, bytes, &SKIPPED)
+}
+
+/// ينسخ شجرة متخطّيًا المجلدات المسمّاة في `skipped` وملفات `.pyc`.
+fn copy_tree_skipping(from: &Path, to: &Path, files: &mut usize, bytes: &mut u64, skipped: &[&str]) -> Result<(), String> {
     for entry in fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name();
         let name_str = name.to_string_lossy();
-        if SKIPPED.iter().any(|s| name_str.eq_ignore_ascii_case(s)) || name_str.ends_with(".pyc") {
+        if skipped.iter().any(|s| name_str.eq_ignore_ascii_case(s)) || name_str.ends_with(".pyc") {
             continue;
         }
         let meta = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
@@ -194,7 +417,7 @@ fn copy_tree(from: &Path, to: &Path, files: &mut usize, bytes: &mut u64) -> Resu
         let dest = to.join(&name);
         if meta.is_dir() {
             fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-            copy_tree(&entry.path(), &dest, files, bytes)?;
+            copy_tree_skipping(&entry.path(), &dest, files, bytes, skipped)?;
         } else if meta.is_file() {
             *files += 1;
             *bytes += meta.len();
@@ -220,7 +443,7 @@ mod tests {
         fs::write(source.join("python312.dll"), b"dll").unwrap();
         fs::write(source.join("Lib").join("os.py"), b"x").unwrap();
         fs::write(source.join("Lib").join("__pycache__").join("os.cpython-312.pyc"), b"x").unwrap();
-        let catalog = RuntimeCatalog { powershell: None, python_source: Some(source.clone()), runtimes_root: Some(base.join("runtimes")) };
+        let catalog = RuntimeCatalog { powershell: None, python_source: Some(source.clone()), runtimes_root: Some(base.join("runtimes")), node_source: None };
         assert!(catalog.python().is_none());
         let report = catalog.provision_python().unwrap();
         assert!(!report.reused);
@@ -242,7 +465,7 @@ mod tests {
         fs::create_dir_all(source.join("Lib")).unwrap();
         fs::write(source.join("python.exe"), b"exe").unwrap();
         fs::write(source.join("python313.dll"), b"dll").unwrap();
-        let catalog = RuntimeCatalog { powershell: None, python_source: Some(source), runtimes_root: Some(base.join("runtimes")) };
+        let catalog = RuntimeCatalog { powershell: None, python_source: Some(source), runtimes_root: Some(base.join("runtimes")), node_source: None };
         assert!(catalog.python().is_none());
         assert!(catalog.python_preparable());
         let (runtime, prepared_now) = catalog.ensure_python().unwrap();
@@ -251,10 +474,44 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    /// DEF-35 (Node، 2026-11-17): M05 (موقع React مع بناء) فشل لأن الصندوق لا يعرف إلا PowerShell وPython. Node المثبّت على الجهاز
+    /// يُنسخ مرة إلى بيانات POLARIS عند أول استعمال كما تُنسخ Python، وتبقى حزم npm كاملة (مجلدات `test` وغيرها جزء منها).
+    #[test]
+    fn a_node_found_on_the_computer_is_prepared_on_first_use_with_npm_intact() {
+        let base = crate::test_scratch::root().join(format!("rt-{}", crate::ids::new_uuid_v4()));
+        let source = base.join("nodejs");
+        fs::create_dir_all(source.join("node_modules").join("npm").join("test")).unwrap();
+        fs::write(source.join("node.exe"), b"exe").unwrap();
+        fs::write(source.join("npm.cmd"), b"cmd").unwrap();
+        fs::write(source.join("node_modules").join("npm").join("package.json"), br#"{"name":"npm","version":"11.6.0"}"#).unwrap();
+        fs::write(source.join("node_modules").join("npm").join("test").join("lib.js"), b"x").unwrap();
+        let catalog = RuntimeCatalog { node_source: Some(source), runtimes_root: Some(base.join("runtimes")), ..Default::default() };
+        assert!(catalog.node().is_none());
+        assert!(catalog.node_preparable());
+        let (runtime, prepared_now) = catalog.ensure_node().unwrap();
+        assert!(prepared_now && runtime.executable.is_file());
+        assert_eq!(runtime.npm_version, "11.6.0");
+        assert!(runtime.home.join("node_modules").join("npm").join("test").join("lib.js").is_file(), "npm lost a folder it ships");
+        assert_eq!(fs::read_to_string(runtime.home.join(NODE_COMPAT_FILE)).unwrap(), NODE_COMPAT_JS, "the sandbox layer was not installed");
+        fs::remove_file(runtime.home.join(NODE_COMPAT_FILE)).unwrap();
+        assert!(!catalog.ensure_node().unwrap().1, "a ready runtime was prepared again");
+        assert!(runtime.home.join(NODE_COMPAT_FILE).is_file(), "a reused runtime did not get the layer back");
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn without_node_on_the_computer_the_reason_says_what_the_user_can_do() {
+        let base = crate::test_scratch::root().join(format!("rt-{}", crate::ids::new_uuid_v4()));
+        let catalog = RuntimeCatalog { runtimes_root: Some(base.join("runtimes")), ..Default::default() };
+        assert!(!catalog.node_preparable());
+        let reason = catalog.ensure_node().unwrap_err();
+        assert!(reason.contains("install Node.js"), "{reason}");
+    }
+
     #[test]
     fn without_python_on_the_computer_the_reason_says_what_the_user_can_do() {
         let base = crate::test_scratch::root().join(format!("rt-{}", crate::ids::new_uuid_v4()));
-        let catalog = RuntimeCatalog { powershell: None, python_source: None, runtimes_root: Some(base.join("runtimes")) };
+        let catalog = RuntimeCatalog { powershell: None, python_source: None, runtimes_root: Some(base.join("runtimes")), node_source: None };
         assert!(!catalog.python_preparable());
         let reason = catalog.ensure_python().unwrap_err();
         assert!(reason.contains("install Python") && reason.contains("Settings"), "{reason}");
@@ -268,7 +525,7 @@ mod tests {
         fs::create_dir_all(source.join("Lib").join("site-packages")).unwrap();
         fs::write(source.join("python.exe"), b"exe").unwrap();
         fs::write(source.join("python313.dll"), b"dll").unwrap();
-        let catalog = RuntimeCatalog { powershell: None, python_source: Some(source), runtimes_root: Some(base.join("runtimes")) };
+        let catalog = RuntimeCatalog { powershell: None, python_source: Some(source), runtimes_root: Some(base.join("runtimes")), node_source: None };
         catalog.provision_python().unwrap();
         let site = catalog.python().unwrap().home.join("Lib").join("site-packages");
         let pth = site.join(format!("{SANDBOX_COMPAT_MODULE}.pth"));

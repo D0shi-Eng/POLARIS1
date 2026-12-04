@@ -260,6 +260,12 @@ impl ToolAdapter for BrowserTool {
         self.action.tool_id()
     }
 
+    /// يُعرض حين يوجد محرّك متصفّح فعلًا، كأداة الأوامر مع PowerShell (المرحلة 2، قِيس 2026-11-17): بلا محرّك كان `browser_open`
+    /// يفشل دائمًا ويحجب الجلب النصّي الذي يحمل الاسم نفسه.
+    fn offered(&self) -> bool {
+        self.service.engine() != "NONE"
+    }
+
     fn descriptor(&self) -> ToolDescriptor {
         let (name, description) = self.action.describe();
         let mut d = descriptor(self.action.tool_id(), name, description, self.action.effects());

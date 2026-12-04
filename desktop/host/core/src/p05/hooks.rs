@@ -41,6 +41,10 @@ impl AgentContextProvider for Phase05Hooks {
 }
 
 impl MissionObserver for Phase05Hooks {
+    fn mission_started(&self, mission_id: &str, objective: &str) {
+        let _ = self.memory.remember_if_asked(objective, mission_id);
+    }
+
     fn task_finished(&self, note: &TaskOutcomeNote) {
         self.memory.task_finished(note);
     }

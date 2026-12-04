@@ -3,11 +3,11 @@
 POLARIS is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`).
 It is built on the open-source components listed below, each under its own licence.
 The list is generated from the dependency graph of the shipped crates and the packages the
-renderer, contracts and runtime ship (`tools/p08-conformance/p08-notices.mjs`); development-only
+renderer and contracts ship (`tools/repo-checks/notices.mjs`); development-only
 dependencies are not shipped and are not listed. The full licence text of each component is
 distributed with that component's source.
 
-Components: 298.
+Components: 293.
 
 | Ecosystem | Component | Version | Licence | Source |
 |---|---|---|---|---|
@@ -21,12 +21,12 @@ Components: 298.
 | crates.io | autocfg | 1.5.1 | Apache-2.0 OR MIT | https://github.com/cuviper/autocfg |
 | crates.io | base64 | 0.22.1 | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
 | crates.io | base64 | 0.23.1 | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
-| crates.io | base64ct | 1.8.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | crates.io | bit-set | 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-set |
 | crates.io | bit-vec | 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec |
 | crates.io | bitflags | 1.3.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags |
 | crates.io | bitflags | 2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags |
 | crates.io | block-buffer | 0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
+| crates.io | block-buffer | 0.12.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | crates.io | boon | 0.6.1 | MIT OR Apache-2.0 | https://github.com/santhosh-tekuri/boon |
 | crates.io | borrow-or-share | 0.2.4 | MIT-0 | https://github.com/yescallop/borrow-or-share |
 | crates.io | brotli | 8.0.4 | BSD-3-Clause AND MIT | https://github.com/dropbox/rust-brotli |
@@ -42,18 +42,19 @@ Components: 298.
 | crates.io | cfb | 0.7.3 | MIT | https://github.com/mdsteele/rust-cfb |
 | crates.io | cfg-if | 1.0.4 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if |
 | crates.io | chrono | 0.4.45 | MIT OR Apache-2.0 | https://github.com/chronotope/chrono |
-| crates.io | const-oid | 0.9.6 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats/tree/master/const-oid |
-| crates.io | cookie | 0.18.2 | MIT OR Apache-2.0 | https://github.com/SergioBenitez/cookie-rs |
+| crates.io | cookie | 0.18.3 | MIT OR Apache-2.0 | https://github.com/SergioBenitez/cookie-rs |
 | crates.io | cpufeatures | 0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
+| crates.io | cpufeatures | 0.3.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | crates.io | crc32fast | 1.5.2 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | crates.io | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | crates.io | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | crates.io | crypto-common | 0.1.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
+| crates.io | crypto-common | 0.2.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | crates.io | cssparser | 0.36.0 | MPL-2.0 | https://github.com/servo/rust-cssparser |
 | crates.io | cssparser-macros | 0.6.1 | MPL-2.0 | https://github.com/servo/rust-cssparser |
 | crates.io | ctor | 0.8.0 | Apache-2.0 OR MIT | https://github.com/mmastrac/rust-ctor |
 | crates.io | ctor-proc-macro | 0.0.7 | Apache-2.0 OR MIT | https://github.com/mmastrac/rust-ctor |
-| crates.io | curve25519-dalek | 4.1.3 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek |
+| crates.io | curve25519-dalek | 5.1.0 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek |
 | crates.io | curve25519-dalek-derive | 0.1.1 | MIT OR Apache-2.0 | https://github.com/dalek-cryptography/curve25519-dalek |
 | crates.io | darling | 0.24.1 | MIT | https://github.com/TedDriggs/darling |
 | crates.io | darling_core | 0.24.1 | MIT | https://github.com/TedDriggs/darling |
@@ -61,11 +62,11 @@ Components: 298.
 | crates.io | defmt | 1.1.1 | MIT OR Apache-2.0 | https://github.com/knurling-rs/defmt |
 | crates.io | defmt-macros | 1.1.1 | MIT OR Apache-2.0 | https://github.com/knurling-rs/defmt |
 | crates.io | defmt-parser | 1.0.0 | MIT OR Apache-2.0 | https://github.com/knurling-rs/defmt |
-| crates.io | der | 0.7.10 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats/tree/master/der |
 | crates.io | deranged | 0.5.8 | MIT OR Apache-2.0 | https://github.com/jhpratt/deranged |
 | crates.io | derive_more | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
 | crates.io | derive_more-impl | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
 | crates.io | digest | 0.10.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
+| crates.io | digest | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | crates.io | dirs | 6.0.0 | MIT OR Apache-2.0 | https://github.com/soc/dirs-rs |
 | crates.io | dirs-sys | 0.5.0 | MIT OR Apache-2.0 | https://github.com/dirs-dev/dirs-sys-rs |
 | crates.io | displaydoc | 0.2.7 | MIT OR Apache-2.0 | https://github.com/yaahc/displaydoc |
@@ -77,8 +78,8 @@ Components: 298.
 | crates.io | dtor-proc-macro | 0.0.6 | Apache-2.0 OR MIT | https://github.com/mmastrac/rust-ctor |
 | crates.io | dunce | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://gitlab.com/kornelski/dunce |
 | crates.io | dyn-clone | 1.0.20 | MIT OR Apache-2.0 | https://github.com/dtolnay/dyn-clone |
-| crates.io | ed25519 | 2.2.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/signatures/tree/master/ed25519 |
-| crates.io | ed25519-dalek | 2.2.0 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek |
+| crates.io | ed25519 | 3.0.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/signatures |
+| crates.io | ed25519-dalek | 3.0.0 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek |
 | crates.io | embed-resource | 3.0.11 | MIT | https://github.com/nabijaczleweli/rust-embed-resource |
 | crates.io | equivalent | 1.0.2 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/equivalent |
 | crates.io | erased-serde | 0.4.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/erased-serde |
@@ -90,23 +91,21 @@ Components: 298.
 | crates.io | flate2 | 1.1.10 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs |
 | crates.io | fluent-uri | 0.3.2 | MIT | https://github.com/yescallop/fluent-uri-rs |
 | crates.io | fnv | 1.0.7 | Apache-2.0 OR MIT | https://github.com/servo/rust-fnv |
-| crates.io | foldhash | 0.1.5 | Zlib | https://github.com/orlp/foldhash |
 | crates.io | foldhash | 0.2.0 | Zlib | https://github.com/orlp/foldhash |
-| crates.io | form_urlencoded | 1.2.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
+| crates.io | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
 | crates.io | generic-array | 0.14.7 | MIT | https://github.com/fizyk20/generic-array |
-| crates.io | getrandom | 0.2.17 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | crates.io | getrandom | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | crates.io | getrandom | 0.4.3 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | crates.io | glob | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-lang/glob |
 | crates.io | hashbrown | 0.12.3 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
-| crates.io | hashbrown | 0.15.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
 | crates.io | hashbrown | 0.17.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
-| crates.io | hashlink | 0.10.0 | MIT OR Apache-2.0 | https://github.com/kyren/hashlink |
+| crates.io | hashlink | 0.12.2 | MIT OR Apache-2.0 | https://github.com/djc/hashlink |
 | crates.io | heck | 0.5.0 | MIT OR Apache-2.0 | https://github.com/withoutboats/heck |
 | crates.io | hex | 0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex |
 | crates.io | html5ever | 0.38.0 | MIT OR Apache-2.0 | https://github.com/servo/html5ever |
 | crates.io | http | 1.5.0 | MIT OR Apache-2.0 | https://github.com/hyperium/http |
 | crates.io | httparse | 1.10.1 | MIT OR Apache-2.0 | https://github.com/seanmonstar/httparse |
+| crates.io | hybrid-array | 0.4.15 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hybrid-array |
 | crates.io | ico | 0.5.0 | MIT | https://github.com/mdsteele/rust-ico |
 | crates.io | icu_collections | 2.3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | crates.io | icu_locale_core | 2.3.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
@@ -130,7 +129,7 @@ Components: 298.
 | crates.io | jsonptr | 0.6.3 | MIT OR Apache-2.0 | https://github.com/chanced/jsonptr |
 | crates.io | keyboard-types | 0.7.0 | MIT OR Apache-2.0 | https://github.com/pyfisch/keyboard-types |
 | crates.io | libc | 0.2.189 | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
-| crates.io | libsqlite3-sys | 0.35.0 | MIT | https://github.com/rusqlite/rusqlite |
+| crates.io | libsqlite3-sys | 0.40.0 | MIT | https://github.com/rusqlite/rusqlite |
 | crates.io | litemap | 0.8.3 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | crates.io | lock_api | 0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | crates.io | log | 0.4.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
@@ -156,7 +155,6 @@ Components: 298.
 | crates.io | phf_macros | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
 | crates.io | phf_shared | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
 | crates.io | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
-| crates.io | pkcs8 | 0.10.2 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats/tree/master/pkcs8 |
 | crates.io | pkg-config | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/pkg-config-rs |
 | crates.io | plist | 1.10.1 | MIT | https://github.com/ebarnard/rust-plist/ |
 | crates.io | png | 0.17.16 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png |
@@ -166,14 +164,13 @@ Components: 298.
 | crates.io | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2 |
 | crates.io | quick-xml | 0.42.0 | MIT | https://github.com/tafia/quick-xml |
 | crates.io | quote | 1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote |
-| crates.io | rand_core | 0.6.4 | MIT OR Apache-2.0 | https://github.com/rust-random/rand |
 | crates.io | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/raw-window-handle |
 | crates.io | ref-cast | 1.0.27 | MIT OR Apache-2.0 | https://github.com/dtolnay/ref-cast |
 | crates.io | ref-cast-impl | 1.0.27 | MIT OR Apache-2.0 | https://github.com/dtolnay/ref-cast |
 | crates.io | regex | 1.13.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
 | crates.io | regex-automata | 0.4.18 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
 | crates.io | regex-syntax | 0.8.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
-| crates.io | rusqlite | 0.37.0 | MIT | https://github.com/rusqlite/rusqlite |
+| crates.io | rusqlite | 0.42.0 | MIT | https://github.com/rusqlite/rusqlite |
 | crates.io | rustc_version | 0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs |
 | crates.io | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash |
 | crates.io | same-file | 1.0.6 | Unlicense OR MIT | https://github.com/BurntSushi/same-file |
@@ -199,14 +196,14 @@ Components: 298.
 | crates.io | serialize-to-javascript-impl | 0.1.2 | MIT OR Apache-2.0 | https://github.com/chippers/serialize-to-javascript |
 | crates.io | servo_arc | 0.4.3 | MIT OR Apache-2.0 | https://github.com/servo/stylo |
 | crates.io | sha2 | 0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
+| crates.io | sha2 | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | crates.io | shlex | 2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex |
-| crates.io | signature | 2.2.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/traits/tree/master/signature |
+| crates.io | signature | 3.0.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/traits |
 | crates.io | simd-adler32 | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
 | crates.io | siphasher | 1.0.3 | MIT OR Apache-2.0 | https://github.com/jedisct1/rust-siphash |
 | crates.io | smallvec | 1.16.1 | MIT OR Apache-2.0 | https://github.com/servo/rust-smallvec |
 | crates.io | socket2 | 0.6.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/socket2 |
 | crates.io | softbuffer | 0.4.8 | MIT OR Apache-2.0 | https://github.com/rust-windowing/softbuffer |
-| crates.io | spki | 0.7.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats/tree/master/spki |
 | crates.io | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait |
 | crates.io | string_cache | 0.9.0 | MIT OR Apache-2.0 | https://github.com/servo/string-cache |
 | crates.io | string_cache_codegen | 0.6.1 | MIT OR Apache-2.0 | https://github.com/servo/string-cache |
@@ -254,7 +251,7 @@ Components: 298.
 | crates.io | unic-ucd-version | 0.9.0 | MIT OR Apache-2.0 | https://github.com/open-i18n/rust-unic/ |
 | crates.io | unicode-ident | 1.0.24 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
 | crates.io | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
-| crates.io | url | 2.5.8 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
+| crates.io | url | 2.5.9 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
 | crates.io | urlpattern | 0.3.0 | MIT | https://github.com/denoland/rust-urlpattern |
 | crates.io | utf8_iter | 1.0.4 | Apache-2.0 OR MIT | https://github.com/hsivonen/utf8_iter |
 | crates.io | uuid | 1.26.1 | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
@@ -302,8 +299,6 @@ Components: 298.
 | crates.io | zerovec-derive | 0.11.6 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | crates.io | zlib-rs | 0.6.7 | Zlib | https://github.com/trifectatechfoundation/zlib-rs |
 | crates.io | zmij | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
-| npm | @cedar-policy/cedar-wasm | 4.12.0 | Apache-2.0 | https://github.com/cedar-policy/cedar |
-| npm | @polaris/contracts | 1.0.0 | AGPL-3.0-or-later |  |
 | npm | @tauri-apps/api | 2.9.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
 | npm | ajv | 8.20.0 | MIT | ajv-validator/ajv |
 | npm | ajv-formats | 3.0.1 | MIT | https://github.com/ajv-validator/ajv-formats |

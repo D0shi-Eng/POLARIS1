@@ -18,6 +18,13 @@ const MEMORY_LIMIT: usize = 8;
 /// بادئة متطلَّب عقد الوكيل المفوَّض إليه: يضيفه المضيف، فلا يُعدّ متطلَّبًا أعلنه المستخدم (CP-09-1).
 pub(super) const AGENT_REQUIREMENT_PREFIX: &str = "AGENT-";
 
+/// معرّف متطلَّب عقد الوكيل التالي: بعد أكبر رقم محفوظ في المهمّة. عدّاد في الذاكرة لا يُستعاد بعد الاستئناف فيكرّر المعرّف
+/// (قِيس 2026-11-17: `UNIQUE constraint failed: mission_requirements` بعد موافقة ثم تفويض ثانٍ).
+pub(super) fn next_agent_requirement_id(existing: &[MissionRequirement]) -> String {
+    let highest = existing.iter().filter_map(|r| r.requirement_id.strip_prefix(AGENT_REQUIREMENT_PREFIX)).filter_map(|n| n.parse::<u32>().ok()).max().unwrap_or(0);
+    format!("{AGENT_REQUIREMENT_PREFIX}{}", highest + 1)
+}
+
 /// G2: طول قائمة المرشحين المعروضة على المنسّق. قائمة أطول تُضيّع نموذجًا محليًّا (انظر `specialist::SHORTLIST`).
 pub const CANDIDATE_AGENTS: usize = 5;
 
@@ -78,7 +85,7 @@ impl MissionRuntime {
         let outcome = grade(definition, text.as_deref());
         let summary = outcome.summary();
         let evidence = self.agent_grader_evidence(&summary, &definition.agent_id);
-        let requirement_id = format!("{AGENT_REQUIREMENT_PREFIX}{}", self.agent_grades.len() + 1);
+        let requirement_id = next_agent_requirement_id(&self.mission.requirements);
         let statement = format!("{} v{} delivered its output contract at {}", definition.agent_id, definition.version, definition.output.report_path);
         let mut claim = Claim::from_agent(self.clock.id(), &mission_id, "polaris.runtime", &statement, ClaimType::RequirementSatisfaction, Taint::clean(), self.clock.now());
         claim.subject = Some(ClaimSubject { subject: requirement_id.clone(), property: "agent_contract".into(), value: if outcome.passed { "PASSED".into() } else { "FAILED".into() } });
@@ -160,5 +167,24 @@ impl MissionRuntime {
     /// أحكام مصحِّح العقد في هذا التشغيل، بترتيبها.
     pub fn agent_grades(&self) -> &[AgentGrade] {
         &self.agent_grades
+    }
+}
+
+#[cfg(test)]
+mod requirement_id_tests {
+    use super::next_agent_requirement_id;
+    use crate::p03::mission::MissionRequirement;
+
+    /// قِيس 2026-11-17 أصليًّا (تفويض ثم موافقة ثم تفويض): المعرّف كان من عدّاد في الذاكرة لا يُستعاد بعد استئناف المهمّة، فتكرّر `AGENT-1` بعد
+    /// الموافقة وفشل الحفظ النهائي بقيد UNIQUE. التالي يُشتقّ من المتطلَّبات المحفوظة نفسها.
+    #[test]
+    fn the_next_agent_requirement_follows_the_saved_ones_not_a_counter() {
+        assert_eq!(next_agent_requirement_id(&[]), "AGENT-1");
+        let saved = vec![
+            MissionRequirement::new("R1", "user", "p03.rule.fact", true),
+            MissionRequirement::new("AGENT-1", "first", "p03.rule.fact", true),
+            MissionRequirement::new("AGENT-3", "third", "p03.rule.fact", true),
+        ];
+        assert_eq!(next_agent_requirement_id(&saved), "AGENT-4");
     }
 }

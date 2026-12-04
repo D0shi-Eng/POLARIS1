@@ -39,7 +39,12 @@ const NETWORK: &[&str] = &[
     "urllib.request", "urlopen(", "requests.get", "requests.post", "http.client", "socket.socket", "socket.create_connection", "ftplib", "smtplib", "test-netconnection", "ssh ", "scp ", "git clone", "git fetch", "git pull",
     "nslookup", "resolve-dnsname", "ping ",
 ];
-const INSTALL: &[&str] = &["pip install", "pip3 install", "-m pip", "npm install", "npm i ", "yarn add", "pnpm add", "winget ", "choco ", "install-module", "install-package", "msiexec", "setup.exe", "conda install", "cargo install", "gem install"];
+const INSTALL: &[&str] = &[
+    "pip install", "pip3 install", "-m pip", "pip download", "npm install", "npm i ", "npm ci", "npm add ", "npm create ", "yarn add", "yarn install", "pnpm add", "pnpm install", "pnpm i ",
+    "winget ", "choco ", "install-module", "install-package", "msiexec", "setup.exe", "conda install", "cargo install", "gem install",
+];
+/// أوامر تثبيت تنتهي بها الجملة بلا وسائط (`npm i`، `pnpm i`): لا تطابق بادئة بمسافة.
+const INSTALL_BARE: &[&str] = &["npm i", "pnpm i", "yarn"];
 const SYSTEM: &[&str] = &[
     "reg add", "reg delete", "reg import", "set-itemproperty hklm", "set-itemproperty hkcu", "new-itemproperty", "hklm:", "hkcu:", "schtasks", "register-scheduledtask", "sc.exe", "sc create", "sc config", "new-service",
     "set-service", "bcdedit", "netsh", "set-netfirewall", "new-netfirewallrule", "set-executionpolicy", "add-mppreference", "set-mppreference", "diskpart", "format-volume", "format c:", "format d:", "shutdown", "restart-computer", "stop-computer",
@@ -84,10 +89,14 @@ pub fn classify(text: &str, network_requested: bool) -> Vec<CommandRisk> {
     // مستند DOCX أو XLSX تذكرها حتمًا. تُزال هي وحدها قبل البحث عن عنوان ويب، وأي عنوان آخر يبقى خطرًا
     // (والصندوق يمنع الشبكة في كل الأحوال).
     let without_namespaces = NAMESPACE_PREFIXES.iter().fold(squeezed.clone(), |acc, p| acc.replace(p, ""));
-    if network_requested || hit(NETWORK) || names_a_web_address(&without_namespaces) {
+    let bare_install = squeezed.split([';', '&', '|', '\n']).map(str::trim).any(|statement| INSTALL_BARE.contains(&statement));
+    let install = hit(INSTALL) || bare_install;
+    // تثبيت حزمة من سجلّ فعلٌ شبكيّ (قِيس 2026-11-17: `npm install` شُغّل بموافقته بلا إنترنت فعلق حتى مهلته). الموافقة على
+    // التثبيت تفتح الشبكة له، والصندوق يمنعها عن كل ما سواه.
+    if network_requested || install || hit(NETWORK) || names_a_web_address(&without_namespaces) {
         risks.push(CommandRisk::Network);
     }
-    if hit(INSTALL) {
+    if install {
         risks.push(CommandRisk::PackageInstall);
     }
     if hit(SYSTEM) {
@@ -128,6 +137,17 @@ mod tests {
         assert!(classify("& .\\downloads\\setup.exe /quiet", false).contains(&CommandRisk::DownloadedExecutable));
         assert!(classify("Start-Process powershell -Verb RunAs", false).contains(&CommandRisk::PrivilegeElevation));
         assert_eq!(classify("echo hi", true), vec![CommandRisk::Network]);
+    }
+
+    /// قِيس 2026-11-17 (CMP-REACT أصليًّا): `npm install` صُنّف تثبيتًا لا شبكة، فوافق المستخدم ثم شُغّل بلا إنترنت وعلق npm
+    /// حتى مهلته (900 ث، ثلاث مرّات من ثلاث). تثبيت حزمة من سجلّ فعلٌ شبكيّ: الموافقة الواحدة تمنح الاثنين.
+    #[test]
+    fn a_package_install_is_also_network_so_its_approval_opens_the_network() {
+        for install in ["npm install", "npm install; npm run build", "npm i", "npm ci", "npm add react", "npm create vite@latest app", "pnpm install", "yarn install", "pip install requests", "python -m pip install pandas", "pip download x"] {
+            let risks = classify(install, false);
+            assert!(risks.contains(&CommandRisk::PackageInstall) && risks.contains(&CommandRisk::Network), "{install}: {risks:?}");
+        }
+        assert!(!classify("npm run build", false).contains(&CommandRisk::Network), "a local script is not network");
     }
 
     #[test]

@@ -92,14 +92,4 @@ impl MissionRuntime {
         }
     }
 
-    /// قرارات الأدوات في هذه الخطوة عبر كل محاولاتها ووكلائها (ومنهم الزميل المفوَّض)، بترتيبها.
-    pub(super) fn node_decisions(&self, task_id: &str) -> Vec<ToolDecision> {
-        let owners: std::collections::HashSet<&str> = self.agents.iter().filter(|a| a.current_task_id.as_deref() == Some(task_id)).map(|a| a.agent_id.as_str()).collect();
-        self.tool_decisions.iter().zip(&self.decision_owners).filter(|(_, owner)| owners.contains(owner.as_str())).map(|(d, _)| d.clone()).collect()
-    }
-
-    /// قرارات الأدوات التي طلبها هذا الوكيل منذ الموضع `from`.
-    pub(super) fn decisions_of(&self, agent_id: &str, from: usize) -> Vec<ToolDecision> {
-        self.tool_decisions[from..].iter().zip(&self.decision_owners[from..]).filter(|(_, owner)| owner.as_str() == agent_id).map(|(d, _)| d.clone()).collect()
-    }
 }

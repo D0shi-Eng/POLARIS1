@@ -27,6 +27,7 @@ import { StepTree, stepCounter, useMissionSteps } from "./StepTree";
 import { specialistName, useAgentCatalog } from "../../p08/specialists";
 import { Icon, type IconName } from "../../ui/components/Icon";
 import { Markdown } from "../../ui/components/Markdown";
+import { isSheetPath, SheetView } from "../../ui/components/SheetView";
 import { ModelPicker } from "../../ui/components/ModelPicker";
 import { BrowserSessions } from "../p05/BrowserComputerScreen";
 import { Composer } from "./Composer";
@@ -724,6 +725,8 @@ function Turn({
                 <iframe className="doc-card__frame" sandbox="" srcDoc={preview.value.text ?? ""} title={baseName(featured)} />
               ) : /\.(md|markdown)$/i.test(featured) ? (
                 <Markdown source={preview.value.text ?? ""} />
+              ) : isSheetPath(featured) ? (
+                <SheetView text={preview.value.text ?? ""} path={featured} />
               ) : (
                 <pre className="preview__text" dir="auto">
                   {preview.value.text ?? ""}
@@ -1135,6 +1138,8 @@ function FileView({ phase08, missionId, path }: { readonly phase08: Phase08Clien
           <div className="fileview__doc" dir="auto">
             <Markdown source={text} />
           </div>
+        ) : isSheetPath(path) ? (
+          <SheetView text={text} path={path} />
         ) : (
           <pre className="preview__text" dir="auto">
             {text}
@@ -1145,7 +1150,7 @@ function FileView({ phase08, missionId, path }: { readonly phase08: Phase08Clien
   );
 }
 
-/** «جميع الملفات في هذه المهمّة»: حوار وسط الشاشة بألسنة (الكل، مستندات، شيفرة)، وتصدير نسخة من كل ملف. */
+/** «جميع الملفات في هذه المهمّة»:حوار وسط الشاشة بألسنة (الكل، مستندات، شيفرة)، وتصدير نسخة من كل ملف. */
 function FilesDialog({ artifacts, outputFiles, onOpen, onExport, onClose }: { readonly artifacts: readonly ArtifactV1[]; readonly outputFiles: readonly { readonly path: string; readonly size: number }[]; onOpen(path: string): void; onExport(path: string): void; onClose(): void }) {
   const translator = useTranslator();
   const locale = translator.locale as LocaleCode;
@@ -1242,6 +1247,8 @@ function DocumentViewer({ missionId, path, phase08, onClose }: { readonly missio
             <div className="viewer__doc" dir="auto">
               <Markdown source={text} />
             </div>
+          ) : isSheetPath(path) ? (
+            <SheetView text={text} path={path} />
           ) : (
             <pre className="preview__text" dir="auto">
               {text}

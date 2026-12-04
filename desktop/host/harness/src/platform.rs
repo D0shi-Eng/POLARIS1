@@ -85,11 +85,12 @@ pub fn build(data_dir: &Path, web_port: Option<u16>) -> Harness {
         is_windows: cfg!(windows),
         remote_fixture: None,
     };
-    let p05 = Phase05Platform { desktop: Arc::new(UnavailableDesktop("the harness does not drive the desktop")), navigation: navigation.clone() };
+    let p05 = Phase05Platform { desktop: desktop_port(), navigation: navigation.clone() };
     let catalog = RuntimeCatalog {
         powershell: discovery::powershell_path(),
         python_source: discovery::find_python_source(),
         runtimes_root: None,
+        node_source: discovery::find_node_source(),
     };
     let p08 = Phase08Platform {
         sandbox,
@@ -137,4 +138,14 @@ impl Harness {
     pub fn host(&self) -> &DesktopHost {
         self.gateway.host()
     }
+}
+
+/// منفذ سطح المكتب للقياس: غير متاح افتراضيًّا. `POLARIS_P08_REAL_DESKTOP=1` يربط منفذ Win32 الحقيقي نفسه الذي يربطه
+/// المنتج (`app/src/desktop_win32.rs`، يُضمَّن هنا بمساره لا بنسخة)، لقياس التحكّم بسطح المكتب بنموذج حقيقي.
+fn desktop_port() -> Arc<dyn polaris_host_core::p05::computer::port::DesktopPort> {
+    #[cfg(windows)]
+    if std::env::var("POLARIS_P08_REAL_DESKTOP").is_ok_and(|v| v == "1") {
+        return Arc::new(crate::desktop_win32::Win32Desktop);
+    }
+    Arc::new(UnavailableDesktop("the harness does not drive the desktop"))
 }

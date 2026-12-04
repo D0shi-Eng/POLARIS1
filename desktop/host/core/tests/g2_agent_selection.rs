@@ -100,16 +100,10 @@ struct CandidateProbe {
 }
 
 impl polaris_host_core::p03::port::AgentModel for CandidateProbe {
-    fn plan(&self, o: &str) -> Result<polaris_host_core::p03::port::PlanProposal, polaris_host_core::p03::port::ModelError> {
-        self.inner.plan(o)
-    }
-    fn execute(&self, r: polaris_host_core::p03::agent::AgentRole, t: polaris_host_core::p03::task::TaskType, o: &str) -> Result<polaris_host_core::p03::port::TaskExecution, polaris_host_core::p03::port::ModelError> {
-        self.inner.execute(r, t, o)
-    }
     fn review(&self, r: polaris_host_core::p03::agent::AgentRole, t: &str) -> Result<polaris_host_core::p03::port::ReviewResult, polaris_host_core::p03::port::ModelError> {
         self.inner.review(r, t)
     }
-    fn loop_mode(&self) -> Option<polaris_host_core::p03::agent_loop::LoopMode> {
+    fn loop_mode(&self) -> polaris_host_core::p03::agent_loop::LoopMode {
         self.inner.loop_mode()
     }
     fn loop_turn(&self, system: &str, messages: &[polaris_host_providers::domain::ChatMessage], tools: &[polaris_host_providers::domain::ToolOffer]) -> Result<polaris_host_core::p03::port::LoopTurn, polaris_host_core::p03::port::ModelError> {

@@ -83,15 +83,21 @@ function availableSchemas() {
   return available;
 }
 
+// نصّ ملف بنهايات أسطر LF. نسخة Windows (core.autocrlf) تُخرج الملفات بـCRLF، فتختلف البصمة والمقارنة عن نسخة نظيفة دون أي
+// تغيير في المحتوى (قِيس 2026-11-15: «DRIFTED» بعد `git restore` وحده). لملف LF الناتج مطابق بايتًا لما كان.
+function readText(path) {
+  return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+}
+
 function sourceDigest(available) {
   return createHash("sha256")
-    .update(WANTED.map((id) => readFileSync(available.get(id))).join("\n"))
-    .update(readFileSync(join(registryRoot, "phase-01-ipc.registry.json")))
-    .update(readFileSync(join(registryRoot, "phase-02-ipc.registry.json")))
-    .update(readFileSync(join(registryRoot, "phase-05-ipc.registry.json")))
-    .update(readFileSync(join(registryRoot, "phase-06-ipc.registry.json")))
-    .update(readFileSync(join(registryRoot, "phase-08-ipc.registry.json")))
-    .update(readFileSync(join(registryRoot, "phase-01-error-mapping.json")))
+    .update(WANTED.map((id) => readText(available.get(id))).join("\n"))
+    .update(readText(join(registryRoot, "phase-01-ipc.registry.json")))
+    .update(readText(join(registryRoot, "phase-02-ipc.registry.json")))
+    .update(readText(join(registryRoot, "phase-05-ipc.registry.json")))
+    .update(readText(join(registryRoot, "phase-06-ipc.registry.json")))
+    .update(readText(join(registryRoot, "phase-08-ipc.registry.json")))
+    .update(readText(join(registryRoot, "phase-01-error-mapping.json")))
     .digest("hex");
 }
 
@@ -322,7 +328,7 @@ function typeBodies() {
     if (!existsSync(source)) {
       throw new Error(`the contract source has no generated type file ${name}; run contracts' own generate first`);
     }
-    return { name, body: readFileSync(source, "utf8") };
+    return { name, body: readText(source) };
   });
 }
 
@@ -338,17 +344,17 @@ function fail(message) {
 
 if (check) {
   if (!existsSync(outputFile)) fail(`GENERATED BUNDLE MISSING: ${relative(repositoryRoot, outputFile)}`);
-  if (readFileSync(outputFile, "utf8") !== generated) {
+  if (readText(outputFile) !== generated) {
     fail(`GENERATED BUNDLE DRIFTED: ${relative(repositoryRoot, outputFile)} is not what the contract source produces.`);
   }
   if (!existsSync(validatorsFile)) fail(`GENERATED VALIDATORS MISSING: ${relative(repositoryRoot, validatorsFile)}`);
-  if (readFileSync(validatorsFile, "utf8") !== generatedValidators) {
+  if (readText(validatorsFile) !== generatedValidators) {
     fail(`GENERATED VALIDATORS DRIFTED: ${relative(repositoryRoot, validatorsFile)} is not what the contract source produces.`);
   }
   for (const { name, body } of types) {
     const target = join(typeOutputRoot, name);
     if (!existsSync(target)) fail(`GENERATED TYPE MISSING: ${relative(repositoryRoot, target)}`);
-    if (readFileSync(target, "utf8") !== body) {
+    if (readText(target) !== body) {
       fail(`GENERATED TYPE DRIFTED: ${relative(repositoryRoot, target)} differs from the contract source.`);
     }
   }

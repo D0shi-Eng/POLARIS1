@@ -5,39 +5,34 @@
 // هذا الملف يرتّب النداءات ويحفظ الحالة. كل مخرجات النموذج تدخل مُلوَّثة وتُتحقَّق
 // قبل أي استعمال، ولا يصير نصّ مخرجات أمرًا مهما قال.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::Serialize;
 
 use polaris_host_providers::net::CancelToken;
 
-use super::agent::{AgentInstance, AgentRegistry, AgentRole, AgentState};
+use super::agent::{AgentInstance, AgentRole, AgentState};
 use super::cancel::RunGate;
 use super::contract::MissionExecutionContract;
 use super::fulfilment::{self, RequirementCheck};
-use super::handoff::TaskReport;
-use super::recovery;
 use super::repository::MissionSnapshot;
-use super::specialist::{Specialist, SpecialistCatalog, SHORTLIST};
+use super::specialist::{Specialist, SpecialistCatalog};
 use super::retry::{wait_unless_cancelled, TransientLedger, TransientPolicy};
 use super::budget::{BudgetDenied, BudgetLedger};
-use super::delegation::{DelegationController, DelegationDecision, DelegationRequest};
 use super::message::{AgentMessage, MessageBus, MessageType, Recipient};
 use super::claim::{Claim, ClaimStatus, ClaimType};
 use super::clock::RuntimeClock;
 use super::completion::{Blocker, CompletionProof};
 use super::conflict::find_conflicts;
-use super::evidence::{EvidenceItem, EvidenceType, MeasurementKind, Provenance};
-use super::graph::{uniform_priority, GraphError, GraphMutation, ProposedEdge, TaskGraph};
-use super::loopguard::{LoopGuard, Progress};
+use super::evidence::{EvidenceItem, MeasurementKind, Provenance};
+use super::graph::{GraphMutation, TaskGraph};
 use super::mission::{CompletionProofStatus, Mission, MissionState, RequirementStatus};
 use super::port::{
-    ContractProbe, NarrationKind, NarrationNote, ReplyInput, ReviewInput, TaskContextSections, TaskExecution, ToolTurn,
+    ContractProbe, NarrationKind, NarrationNote, ReviewInput,
     AgentModel, CallFacts, EvidenceStance, MissionObserver, ModelError, ReviewVerdict, TaskOutcomeNote, ToolBroker, ToolDecision, ToolRequest,
     TrustedEvidenceSource,
 };
-use super::task::{DependencyKind, TaskNode, TaskState, TaskType};
+use super::task::{TaskNode, TaskState, TaskType};
 use super::trust::{AuthorityClass, Taint, TaintFlag};
 use super::verification::{verify, VerificationRule};
 
@@ -75,21 +70,11 @@ pub(super) struct FirstAttempt<T> {
     pub(super) latency_ms: u64,
 }
 
-/// عقدة بدأت ولم تُتمّ (E4).
-struct Begun {
-    task_id: String,
-    node: TaskNode,
-    role: AgentRole,
-    agent_id: String,
-}
-
 mod agentic;
 mod agents;
-mod delegation;
 mod finish;
 mod layers;
-mod review;
-mod step;
+mod messages;
 mod support;
 mod tools;
 
@@ -159,7 +144,6 @@ pub const MAX_TOOL_ROUNDS: usize = 12;
 /// أقصى جولات أدوات لزميل مفوَّض (Phase-08): مهمّته محدودة بطبيعتها، وجولاته من ميزانية المهمّة نفسها.
 pub const MAX_DELEGATE_ROUNDS: usize = 4;
 
-
 /// خلاصة تشغيل واحد.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RunReport {
@@ -194,9 +178,7 @@ pub struct MissionRuntime {
     claims: Vec<Claim>,
     evidence: Vec<EvidenceItem>,
     budget: BudgetLedger,
-    guard: LoopGuard,
     clock: RuntimeClock,
-    registry: AgentRegistry,
     /// منفذ الأدلّة المقيسة. غيابه يعني صدقًا: لا قياس في هذه المهمّة.
     trusted_evidence: Option<Arc<dyn TrustedEvidenceSource>>,
     policy_violations: Vec<String>,
@@ -242,10 +224,6 @@ pub struct MissionRuntime {
     recovery: bool,
     contract: MissionExecutionContract,
     contract_checks: Vec<RequirementCheck>,
-    task_reports: std::collections::HashMap<String, TaskReport>,
-    continuations: u32,
-    plan_repairs: u32,
-    reminders: std::collections::HashMap<String, u32>,
     /// للمهمّة محادثة (Phase-08): تنتهي بردّ موجَّه إلى المستخدم بلغته بدل آخر تقرير خطوة.
     reply_enabled: bool,
     /// كتالوج المتخصّصين، ومتخصّص ثبّته المستخدم للمهمّة إن وُجد. بلا كتالوج تعمل العُقد بتعليمة
@@ -254,15 +232,6 @@ pub struct MissionRuntime {
     pinned_specialist: Option<String>,
     /// ما كتبه المستخدم عن نفسه في «تخصيص»، يدخل تعليمة النظام لحلقة الوكيل.
     user_profile: Option<String>,
-    /// معرّفات القائمة القصيرة التي عُرضت على المخطّط. اقتراحه يُقبل منها وحدها.
-    offered_specialists: Vec<String>,
-    /// الدور الذي اقترحه المخطّط لكل عقدة (Phase-08). يُقبل إن كان مفعّلًا ويجيز نوع العقدة، وإلا فدور النوع.
-    /// قِيس 2026-10-01 أن الاقتراح كان يُقرأ ثم يُهمَل.
-    planned_roles: std::collections::HashMap<String, AgentRole>,
-    /// عُقد وصلتها نتيجة زميل فوّضته ولم ترها بعد (Phase-08): تُمنح جولة متابعة تقرأ فيها النتيجة.
-    delegated_results: std::collections::HashSet<String>,
-    /// تُشغَّل المهمّة بحلقة الوكيل (ADR-039) بدل مسار الرسم، حين يدعمها المنفذ.
-    agent_loop: bool,
     /// W-1: استدعاء عمل قبل قرار التوجيه يُنفَّذ ويُعدّ «أعمل بنفسي» بدل رفضه.
     implicit_route: bool,
     /// RW-A: نتيجة التفويض تحمل حقائق الملفات التي كتبها المفوَّض كما قاسها المضيف.
@@ -324,10 +293,8 @@ pub struct MissionRuntime {
     agent_selections: Vec<AgentSelection>,
 }
 
-
-
 impl MissionRuntime {
-    pub fn new(mission: Mission, clock: RuntimeClock, registry: AgentRegistry) -> Self {
+    pub fn new(mission: Mission, clock: RuntimeClock) -> Self {
         let started = clock.now_millis();
         let budget = BudgetLedger::new(mission.budget.clone(), started);
         let graph = TaskGraph::new(mission.mission_id.clone());
@@ -339,9 +306,7 @@ impl MissionRuntime {
             claims: Vec::new(),
             evidence: Vec::new(),
             budget,
-            guard: LoopGuard::conservative(),
             clock,
-            registry,
             trusted_evidence: None,
             policy_violations: Vec::new(),
             stop_reason: None,
@@ -370,18 +335,10 @@ impl MissionRuntime {
             recovery: false,
             contract: MissionExecutionContract::default(),
             contract_checks: Vec::new(),
-            task_reports: std::collections::HashMap::new(),
-            continuations: 0,
-            plan_repairs: 0,
-            reminders: std::collections::HashMap::new(),
             reply_enabled: false,
             specialists: None,
             pinned_specialist: None,
             user_profile: None,
-            offered_specialists: Vec::new(),
-            planned_roles: std::collections::HashMap::new(),
-            delegated_results: std::collections::HashSet::new(),
-            agent_loop: false,
             implicit_route: false,
             deliverable_facts: false,
             rewrite_note: false,
@@ -453,12 +410,6 @@ impl MissionRuntime {
         &self.security_events
     }
 
-    /// تشغيل المهمّة بحلقة الوكيل (ADR-039) حين يدعمها المنفذ. بلا هذا يبقى مسار الرسم كما أُغلق.
-    pub fn with_agent_loop(mut self, enabled: bool) -> Self {
-        self.agent_loop = enabled;
-        self
-    }
-
     pub fn with_implicit_route(mut self, enabled: bool) -> Self {
         self.implicit_route = enabled;
         self
@@ -488,20 +439,6 @@ impl MissionRuntime {
         self
     }
 
-    /// متخصّص العقدة: المثبَّت إن وُجد، وإلا اقتراح المخطّط إن صحّ، وإلا أفضل مطابقة لهدف العقدة ثم
-    /// لطلب المستخدم نفسه.
-    fn specialist_for(&self, node: &TaskNode, model: &dyn AgentModel) -> Option<&'static Specialist> {
-        let catalog = self.specialists?;
-        if let Some(pinned) = &self.pinned_specialist {
-            return catalog.get(pinned);
-        }
-        // اقتراح المخطّط يُقبل فقط إن كان من القائمة التي عُرضت عليه. قِيس 2026-10-01: لـ«هلا» لم يُعرض أحد،
-        // فسمّى النموذج «كاتب المراسلات المهنية» من عنده وقُبل لأنه يخدم نوع الخطوة.
-        let hint = model.specialist_hint(&node.objective).filter(|h| self.offered_specialists.iter().any(|o| o == h.trim()));
-        let text = format!("{} {}", node.title, node.objective);
-        catalog.choose(hint.as_deref(), &text, node.task_type).or_else(|| catalog.choose(None, &self.mission.objective, node.task_type))
-    }
-
     /// المهمّة جزء من محادثة: تنتهي بخطوة ردّ على المستخدم (Phase-08).
     pub fn with_reply(mut self) -> Self {
         self.reply_enabled = true;
@@ -516,13 +453,6 @@ impl MissionRuntime {
         }
         if let Some(observer) = &self.observer {
             observer.narrate(&NarrationNote { mission_id: self.mission.mission_id.clone(), kind, text: bounded_preview(text, 1_500), detail });
-        }
-    }
-
-    /// ما كتبه الوكيل للمستخدم في ردّه الأخير لهذا الهدف، إن وُجد.
-    fn narrate_from(&self, model: &dyn AgentModel, key: &str, kind: NarrationKind) {
-        if let Some(text) = model.take_narration(key) {
-            self.narrate(kind, &text, None);
         }
     }
 
@@ -744,85 +674,19 @@ impl MissionRuntime {
         self.cancelled = true;
     }
 
-    /// المسار الكامل: تخطيط، ثم تنفيذ، ثم تحقّق، ثم إثبات.
+    /// تشغيل المهمّة بحلقة الوكيل: أدوار نموذج وأدوات حتى ردّ بلا أداة، ثم تحقّق وإثبات.
     pub fn run(&mut self, model: &dyn AgentModel) -> RunReport {
-        if self.agent_loop && model.loop_mode().is_some() {
-            return self.agent_run(model);
+        if let Some(observer) = &self.observer {
+            observer.mission_started(&self.mission.mission_id, &self.mission.objective);
         }
-        // ضوابط Phase-08 تعمل حين يدعمها المنفذ ويوجد ما تُقاس به؛ وإلا فالسلوك المغلق.
-        self.recovery = model.recovery_enabled() && self.probe.is_some();
-        if self.recovery {
-            self.contract = MissionExecutionContract::derive(&self.mission.objective);
-        }
-        let prepared = if self.graph.nodes().next().is_none() { self.plan_phase(model) } else { self.resume_phase() };
-        if prepared.is_ok() {
-            self.save_checkpoint();
-        }
-        if let Err(stop) = prepared {
-            // إلغاء قُبل يسود ما يليه: لا يُحوَّل إلى فشل أبدًا (قِيس في P08-E2E-07: إلغاء أثناء
-            // التخطيط كان يُحفظ FAILED). وتعذّر المزوّد حجبٌ لا فشل.
-            if self.is_cancelled() || matches!(stop, StopReason::Cancelled | StopReason::ProviderUnavailable(_)) {
-                self.halt_with(stop);
-                self.finalize();
-            } else {
-                self.fail_with(stop);
-            }
-            return self.report();
-        }
-        let mut first = true;
-        loop {
-            if let Err(stop) = self.execution_loop(model, first) {
-                self.halt_with(stop);
-                break;
-            }
-            first = false;
-            if !self.recovery || self.is_cancelled() || !self.awaiting_approval.is_empty() || self.graph.nodes().any(|n| n.state == TaskState::Failed) {
-                break;
-            }
-            if !self.add_continuation() {
-                break;
-            }
-        }
-        self.detect_conflicts();
-        self.settle_requirements();
-        self.settle_contract();
-        self.reply_step(model);
-        self.finalize();
-        self.report()
+        // كل مهمّة تعمل بحلقة الوكيل (ADR-039)؛ مسار الرسم حُذف (المرحلة 3، 2026-11-17).
+        self.agent_run(model)
     }
 
-    /// خطوة الردّ (Phase-08): نداء واحد يكتب للمستخدم بلغته ما انتهت إليه المهمّة، ويُحفظ جوابًا لها.
-    /// قِيس على جهاز المالك: «هلا» انتهت بتقرير خطوة بالإنجليزية («I asked the user…») بدل ردّ عليه.
-    /// لا ردّ لمهمّة أُلغيت أو توقّفت أو تنتظر قرارًا؛ وفشل هذه الخطوة لا يغيّر حالة المهمّة، فيبقى
-    /// الجواب آخر تقرير خطوة كما كان.
-    fn reply_step(&mut self, model: &dyn AgentModel) {
-        if !self.reply_enabled || !model.can_reply() || self.is_cancelled() || self.stop_reason.is_some() || !self.awaiting_approval.is_empty() {
-            return;
-        }
-        let reports: Vec<(String, String)> = self
-            .graph
-            .nodes()
-            .filter_map(|n| self.task_outputs.get(&n.task_id).map(|o| (n.title.clone(), o.clone())))
-            .collect();
-        let files = self.probe.as_ref().map(|p| p.workspace_files(&self.mission.mission_id)).unwrap_or_default();
-        let outcome = if self.graph.nodes().any(|n| n.state == TaskState::Failed) { "FAILED" } else { "COMPLETED" };
-        let input = ReplyInput { reports, files, outcome };
-        if let Ok((text, input_tokens, output_tokens)) = self.guarded_call(None, || model.reply(&input)) {
-            let _ = self.budget.settle_model_call(input_tokens, output_tokens);
-            if let Some(answer) = bounded_answer(&text) {
-                self.mission.result_summary = Some(answer);
-            }
-            let suggestions = model.take_suggestions();
-            if let (false, Some(observer)) = (suggestions.is_empty(), &self.observer) {
-                observer.suggest(&self.mission.mission_id, &suggestions);
-            }
-        }
-    }
-
-    /// نداء نموذج محروس: فحص الإلغاء، وحجز الميزانية، وإعادة محدودة بعد إخفاق عابر، وإصلاح
-    /// واحد لمخرجات مشوّهة إن طُلب. كل محاولة نداءٌ محجوز من الميزانية نفسها.
-    fn guarded_call<T>(&mut self, repair: Option<(&dyn AgentModel, &str)>, call: impl FnMut() -> Result<T, ModelError>) -> Result<T, StopReason> {
-        self.guarded_call_after(None, repair, call)
+    /// نداء نموذج محروس: فحص الإلغاء، وحجز الميزانية، وإعادة محدودة بعد إخفاق عابر. المخرجات المشوّهة توقفه؛
+    /// الحلقة تُصلحها بنفسها بنتيجة أداة تسمّي الخطأ. كل محاولة نداءٌ محجوز من الميزانية نفسها.
+    fn guarded_call<T>(&mut self, call: impl FnMut() -> Result<T, ModelError>) -> Result<T, StopReason> {
+        self.guarded_call_after(None, call)
     }
 
     /// كالنداء المحروس، وقد تكون محاولته الأولى جرت سلفًا (G4: نداء فرع تفويض في خيطه، ومقعده محجوز هنا قبله). تلك المحاولة
@@ -830,11 +694,9 @@ impl MissionRuntime {
     fn guarded_call_after<T>(
         &mut self,
         mut first: Option<FirstAttempt<T>>,
-        repair: Option<(&dyn AgentModel, &str)>,
         mut call: impl FnMut() -> Result<T, ModelError>,
     ) -> Result<T, StopReason> {
         let mut transient_attempts = 0u32;
-        let mut repaired = false;
         loop {
             let (outcome, started_at, latency_ms) = match first.take() {
                 Some(attempt) => (attempt.outcome, attempt.started_at, attempt.latency_ms),
@@ -918,57 +780,9 @@ impl MissionRuntime {
                     }
                     self.budget.check_deadline(self.clock.now_millis()).map_err(StopReason::BudgetExhausted)?;
                 }
-                Err(ModelError::InvalidOutput(detail)) => {
-                    if let Some((model, objective)) = repair {
-                        if !repaired && model.note_invalid_output(objective, &detail) {
-                            repaired = true;
-                            continue;
-                        }
-                    }
-                    return Err(StopReason::ModelOutputInvalid(detail));
-                }
+                Err(ModelError::InvalidOutput(detail)) => return Err(StopReason::ModelOutputInvalid(detail)),
             }
         }
-    }
-
-    /// يضيف مهمّة استكمال واحدة لما بقي غائبًا من عقد المهمّة. يعيد «صحيح» إن أضاف.
-    /// محدود بعدد ثابت، ولا يلاحق ما رفضه إنسان، ويُحجز من ميزانية المهامّ والرسم.
-    fn add_continuation(&mut self) -> bool {
-        let Some(probe) = self.probe.clone() else { return false };
-        if self.continuations >= recovery::MAX_CONTINUATIONS || self.contract.is_empty() {
-            return false;
-        }
-        let checks = fulfilment::evaluate(&self.contract, &self.mission.mission_id, probe.as_ref());
-        let unmet = fulfilment::unmet(&checks);
-        let history = probe.tool_history(&self.mission.mission_id);
-        if unmet.is_empty() || fulfilment::human_denied(&history) || fulfilment::boundary_denied(&history) {
-            self.contract_checks = checks.clone();
-            return false;
-        }
-        if self.budget.reserve_task().is_err() || self.budget.reserve_graph_revision().is_err() {
-            return false;
-        }
-        let files = probe.workspace_files(&self.mission.mission_id);
-        let objective = recovery::continuation_objective(&unmet, &files);
-        self.continuations += 1;
-        let task_id = self.clock.id();
-        let mut node = TaskNode::new(task_id.clone(), &self.mission.mission_id, format!("Complete the remaining deliverables ({})", self.continuations), &objective, TaskType::Build);
-        node.max_attempts = 1;
-        let edges: Vec<ProposedEdge> = self
-            .graph
-            .nodes()
-            .map(|n| ProposedEdge { dependent: task_id.clone(), dependency: n.task_id.clone(), kind: DependencyKind::RequiresCompletion })
-            .collect();
-        let mutation = GraphMutation {
-            proposal_id: self.clock.id(),
-            agent_id: "polaris.runtime".into(),
-            mission_id: self.mission.mission_id.clone(),
-            base_revision: self.graph.revision,
-            added_tasks: vec![node],
-            added_dependencies: edges,
-            reason: "DELIVERABLE_GAP".into(),
-        };
-        self.graph.apply_mutation(&mutation, self.mission.budget.max_tasks).is_ok()
     }
 
     /// القياس الأخير للعقد، وحجب الإنجاز إن بقي مطلوب غائب.
@@ -992,36 +806,6 @@ impl MissionRuntime {
             return Vec::new();
         }
         fulfilment::evaluate(&self.contract, &self.mission.mission_id, probe.as_ref()).into_iter().filter(|c| !c.satisfied).collect()
-    }
-
-    /// أقسام سياق مهمّة فرعية: المتبقّي من العقد، وتقارير سابقاتها، والملفات الموجودة.
-    fn task_context(&self, node: &TaskNode, unmet: &[RequirementCheck]) -> TaskContextSections {
-        let mut previous: Vec<String> = node
-            .dependencies
-            .iter()
-            .filter_map(|d| self.task_reports.get(&d.task_id))
-            .map(TaskReport::render)
-            .collect();
-        previous.truncate(8);
-        let files = self.probe.as_ref().map(|p| p.workspace_files(&self.mission.mission_id)).unwrap_or_default();
-        // الخطة كلها بحالاتها وموضع هذه المهمّة منها (حتى 12 عقدة): العامل يعرف ما تولّته عقدة أخرى.
-        let plan_outline = self
-            .graph
-            .nodes()
-            .take(12)
-            .enumerate()
-            .map(|(i, n)| {
-                let mark = if n.task_id == node.task_id { "  <- THIS TASK" } else { "" };
-                format!("{}. [{}] {}{mark}", i + 1, n.state.as_str(), n.title)
-            })
-            .collect();
-        TaskContextSections {
-            remaining_requirements: unmet.iter().map(|c| format!("{} ({})", c.description, c.detail)).collect(),
-            previous_results: previous,
-            available_files: files.into_iter().take(60).collect(),
-            plan_outline,
-            done_actions: self.done_actions(),
-        }
     }
 
     /// ما أُنجز فعلًا في المهمّة بقياس البوابة (خطة 2026-10-06، C4): أدوات ذات أثر نجحت، الأقدم أولًا، حتى 20. من سجلّ
@@ -1050,144 +834,6 @@ impl MissionRuntime {
         let excess = done.len().saturating_sub(MAX_DONE_ACTIONS);
         done.drain(..excess);
         done
-    }
-
-    /// هل آخر مهمّة قابلة للتشغيل هي هذه؟ التذكير بخطوة لم تُقترح لا يُوجَّه إلى مهمّة أولى
-    /// ستتبعها مهامّ أخرى قد تتولّاها.
-    fn is_last_open_task(&self, task_id: &str) -> bool {
-        !self.graph.nodes().any(|n| n.task_id != task_id && !n.state.is_terminal() && n.state != TaskState::Blocked)
-    }
-
-    /// تذكير محدود بمتطلّب «فعل» لم يُحاوَل. يعيد «صحيح» إن سُجِّل تذكير.
-    fn maybe_remind(&mut self, task_id: &str, objective: &str, model: &dyn AgentModel) -> bool {
-        if !self.recovery || !self.is_last_open_task(task_id) {
-            return false;
-        }
-        let used = self.reminders.get(task_id).copied().unwrap_or(0);
-        if used >= recovery::MAX_REMINDERS_PER_TASK {
-            return false;
-        }
-        // لا تذكير بعد رفض عند حدّ أمان أو سياسة: التذكير يدعو إلى طلب ما رُفض.
-        if self.probe.as_ref().is_some_and(|p| fulfilment::boundary_denied(&p.tool_history(&self.mission.mission_id))) {
-            return false;
-        }
-        let unmet = self.unmet_now();
-        let refs: Vec<&RequirementCheck> = unmet.iter().collect();
-        let untried = recovery::untried_action_requirements(&refs);
-        if untried.is_empty() {
-            return false;
-        }
-        self.reminders.insert(task_id.to_string(), used + 1);
-        model.note_reminder(objective, &recovery::reminder(&untried));
-        true
-    }
-
-    /// طور التخطيط: يستدعي المخطّط، ويتحقّق من مخرجاته، ويبني الرسم.
-    fn plan_phase(&mut self, model: &dyn AgentModel) -> Result<(), StopReason> {
-        let now = self.clock.now();
-        self.mission
-            .transition_to(MissionState::Planning, &now)
-            .map_err(|e| StopReason::GraphInvalid(format!("{:?} -> {:?}", e.from, e.to)))?;
-
-        let objective = self.mission.objective.clone();
-        // مخرجات تخطيط مشوّهة (أو استدلال استنفد سقفه) تُصلَح مرة واحدة كتنفيذ المهامّ (Phase-08).
-        if let (Some(catalog), None) = (self.specialists, &self.pinned_specialist) {
-            let shortlist: Vec<(String, String)> = catalog.shortlist(&objective, SHORTLIST).into_iter().map(|s| (s.specialist_id.clone(), s.summary_en.clone())).collect();
-            if !shortlist.is_empty() {
-                model.offer_specialists(&shortlist);
-            }
-            self.offered_specialists = shortlist.into_iter().map(|(id, _)| id).collect();
-        }
-        let mut proposal = self.guarded_call(Some((model, objective.as_str())), || model.plan(&objective))?;
-        // D-8: ما أبلغه المزوّد، أو صفر معلن حين لا يبلّغ. كان 200+200 ثابتًا لكل خطة، فصار الدفتر رقمًا مختلقًا.
-        let (plan_in, plan_out) = model.take_plan_usage().unwrap_or((0, 0));
-        self.budget.settle_model_call(plan_in, plan_out).map_err(StopReason::BudgetExhausted)?;
-
-        // اكتمال الخطة (Phase-08): خطة لا تتناول متطلَّبًا من العقد تُصلَح مرة واحدة بملاحظة
-        // تسمّي الفجوة وحدها. إصلاح فاشل أو أسوأ لا يحلّ محلّ الأصل.
-        if self.recovery && !self.contract.is_empty() {
-            let gap = recovery::uncovered_by_plan(&self.contract, &proposal);
-            if !gap.is_empty() && self.plan_repairs < recovery::MAX_PLAN_REPAIRS {
-                self.plan_repairs += 1;
-                model.note_plan_feedback(&recovery::plan_repair_note(&gap));
-                let before = gap.len();
-                if let Ok(repaired) = self.guarded_call(None, || model.plan(&objective)) {
-                    let (plan_in, plan_out) = model.take_plan_usage().unwrap_or((0, 0));
-                    let _ = self.budget.settle_model_call(plan_in, plan_out);
-                    if !repaired.tasks.is_empty() && recovery::uncovered_by_plan(&self.contract, &repaired).len() < before {
-                        proposal = repaired;
-                    }
-                } else if self.is_cancelled() {
-                    return Err(StopReason::Cancelled);
-                }
-            }
-        }
-
-        // اقتراح الخطة مخرجات نموذج: يُتحقَّق ثم يُبنى منه، ولا يُطبَّق كما هو (البند 22).
-        if proposal.tasks.is_empty() {
-            return Err(StopReason::ModelOutputInvalid("plan proposed no tasks".into()));
-        }
-        // المعرّفات يصدرها وقت التشغيل لا النموذج (البند 111).
-        let mut keys: BTreeMap<String, String> = BTreeMap::new();
-        for planned in &proposal.tasks {
-            self.budget.reserve_task().map_err(StopReason::BudgetExhausted)?;
-            keys.insert(planned.local_key.clone(), self.clock.id());
-        }
-        let mut nodes: Vec<TaskNode> = Vec::new();
-        for planned in &proposal.tasks {
-            let task_id = keys.get(&planned.local_key).expect("key was reserved above").clone();
-            if self.recovery {
-                self.planned_roles.insert(task_id.clone(), planned.recommended_role);
-            }
-            let mut node = TaskNode::new(task_id, &self.mission.mission_id, &planned.title, &planned.objective, planned.task_type);
-            node.max_attempts = 2;
-            for dep_key in &planned.depends_on {
-                let Some(dep_id) = keys.get(dep_key) else {
-                    return Err(StopReason::ModelOutputInvalid(format!("plan references an unknown task key {dep_key}")));
-                };
-                node = node.with_dependency(dep_id.clone(), planned.dependency_kind);
-            }
-            nodes.push(node);
-        }
-        // كل عقدة بهدف فريد (خطة 2026-10-05، C1): حالة الوكيل لكل خطوة (الإصلاح، والسياق، والمتابعة، وجولات السجلّ) مفتاحها
-        // نصّ الهدف عبر المنفذ، فهدفان متطابقان كانا يتقاسمان حالة واحدة. الثاني يُميَّز بموضعه وعنوانه؛ الأول لا يتغيّر.
-        distinguish_objectives(&mut nodes);
-        // ما بقي بلا مهمّة بعد الإصلاح يتولّاه زمن التشغيل بمهمّة أخيرة تسمّيه، لا يُترك للصدفة.
-        if self.recovery && !self.contract.is_empty() {
-            let still: Vec<String> = recovery::uncovered_by_plan(&self.contract, &proposal).iter().map(|r| r.description.clone()).collect();
-            if !still.is_empty() && !nodes.is_empty() && self.budget.reserve_task().is_ok() {
-                let task_id = self.clock.id();
-                let objective = format!("Produce and verify these required results that no earlier task covers, using registered tools, without redoing earlier work:\n- {}", still.join("\n- "));
-                let mut node = TaskNode::new(task_id, &self.mission.mission_id, "Cover the remaining required results", &objective, TaskType::Build);
-                node.max_attempts = 1;
-                for dep in nodes.iter().map(|n| n.task_id.clone()).collect::<Vec<_>>() {
-                    node = node.with_dependency(dep, DependencyKind::RequiresCompletion);
-                }
-                nodes.push(node);
-            }
-        }
-        let max_tasks = self.mission.budget.max_tasks;
-        self.graph = TaskGraph::build(self.mission.mission_id.clone(), nodes, max_tasks)
-            .map_err(|e: GraphError| StopReason::GraphInvalid(format!("{e:?}")))?;
-        if let Some(first) = self.graph.nodes().next() {
-            self.mission.root_task_id = Some(first.task_id.clone());
-        }
-        self.narrate_from(model, &objective, NarrationKind::Plan);
-        // المحادثة: عنوان قصير يقترحه المخطّط يحلّ محلّ نصّ الرسالة الخام في الشريط الجانبي.
-        if self.reply_enabled {
-            if let Some(title) = model.take_title(&objective) {
-                self.mission.title = title.clone();
-                if let Some(observer) = &self.observer {
-                    observer.retitle(&self.mission.mission_id, &title);
-                }
-            }
-        }
-
-        let now = self.clock.now();
-        self.mission
-            .transition_to(MissionState::Ready, &now)
-            .map_err(|e| StopReason::GraphInvalid(format!("{:?} -> {:?}", e.from, e.to)))?;
-        Ok(())
     }
 
     /// طور الاستئناف: رسم قائم، وعُقد كانت تنتظر قرارًا تعود إلى الجدولة.
@@ -1225,244 +871,6 @@ impl MissionRuntime {
                 .map_err(|e| StopReason::GraphInvalid(format!("{:?} -> {:?}", e.from, e.to)))?;
         }
         Ok(())
-    }
-
-    /// حلقة التنفيذ: مجموعة جاهزة حتمية، بحدّ وكلاء نشطين، مع حارس عدم التقدّم.
-    fn execution_loop(&mut self, model: &dyn AgentModel, first: bool) -> Result<(), StopReason> {
-        if first || self.mission.state != MissionState::Running {
-            let now = self.clock.now();
-            self.mission
-                .transition_to(MissionState::Running, &now)
-                .map_err(|e| StopReason::GraphInvalid(format!("{:?} -> {:?}", e.from, e.to)))?;
-        }
-
-        loop {
-            if self.is_cancelled() {
-                self.cancelled = true;
-                return Err(StopReason::Cancelled);
-            }
-            self.budget.check_deadline(self.clock.now_millis()).map_err(StopReason::BudgetExhausted)?;
-
-            // حارس عدم التقدّم يقرأ بصمة حالة ذات معنى، لا حكمًا دلاليًّا (البند 64).
-            if let Progress::NoProgress = self.guard.observe_state(&self.state_digest()) {
-                return Err(StopReason::NoProgress);
-            }
-
-            let priority = uniform_priority(&self.graph, self.mission.priority);
-            let ready = self.graph.ready_set(&priority);
-            if ready.is_empty() {
-                break;
-            }
-            let slot = self.mission.budget.max_active_agents as usize;
-            let batch: Vec<String> = ready.into_iter().take(slot.max(1)).collect();
-            let width = model.parallel_first_calls().min(3).min(slot.max(1));
-            if width > 1 && batch.len() > 1 {
-                self.run_batch(&batch, width, model)?;
-                continue;
-            }
-            for task_id in batch {
-                self.set_step(Some(&task_id));
-                let outcome = self.run_one_task(&task_id, model);
-                self.set_step(None);
-                // E2: نقطة استئناف بعد كل خطوة، نجحت أو فشلت أو توقّفت.
-                self.save_checkpoint();
-                outcome?;
-            }
-        }
-        Ok(())
-    }
-
-    /// خطوات مستقلّة جاهزة على نموذج بعيد (خطة 2026-10-05، E4): يبدأ كلٌّ منها كما يبدأ وحده (وكيله، وسياقه)، ثم يجري
-    /// نداء تنفيذه الأول معًا بحدّ `width` (ثلاث على الأكثر)، ثم يُتمّ كلٌّ منها بالترتيب الحتمي نفسه: أدواته عبر البوابة،
-    /// وتسجيله، وتحقّقه، ونقطة استئنافه. ما يتوازى هو انتظار النموذج وحده؛ كل أثر وكل قرار يبقى متسلسلًا كما كان.
-    ///
-    /// **الحدّ المعلن:** خطوة لا ترى ما تكتبه أختها الموازية قبل نداءها الأول (لا تبعية بينهما أصلًا، وإلا لما كانتا
-    /// جاهزتين معًا). المراجعة لا تتوازى: تجري في دورها كما كانت.
-    fn run_batch(&mut self, batch: &[String], width: usize, model: &dyn AgentModel) -> Result<(), StopReason> {
-        let mut begun: Vec<Begun> = Vec::new();
-        let mut rest: Vec<String> = Vec::new();
-        for task_id in batch {
-            let is_review = self.graph.get(task_id).is_some_and(|n| matches!(n.task_type, TaskType::Review));
-            if begun.len() < width && !is_review {
-                self.set_step(Some(task_id));
-                let started = self.begin_task(task_id, model);
-                self.set_step(None);
-                match started? {
-                    Some(b) => begun.push(b),
-                    None => self.save_checkpoint(),
-                }
-            } else {
-                rest.push(task_id.clone());
-            }
-        }
-
-        // النداءات الأولى معًا. كل نداء يُحجز من الميزانية قبله كما في النداء المنفرد، وما فشل منها يُعاد مقعده ويُعاد
-        // في دور خطوته بالمسار المنفرد كاملًا (الإصلاح والإعادة العابرة)، فلا يضيع ولا يُحتسب نجاحًا.
-        let mut reserved = Vec::with_capacity(begun.len());
-        for _ in &begun {
-            reserved.push(self.budget.reserve_model_call().is_ok());
-        }
-        if let Some(observer) = &self.observer {
-            observer.thinking(&self.mission.mission_id, true);
-        }
-        let results: Vec<Option<Result<TaskExecution, ModelError>>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = begun
-                .iter()
-                .zip(&reserved)
-                .map(|(b, ok)| {
-                    let (task_id, role, task_type, objective, ok) = (b.task_id.clone(), b.role, b.node.task_type, b.node.objective.clone(), *ok);
-                    scope.spawn(move || ok.then(|| crate::p03::cancel::with_thread_step(&task_id, || model.execute(role, task_type, &objective))))
-                })
-                .collect();
-            handles.into_iter().map(|h| h.join().ok().flatten()).collect()
-        });
-        if let Some(observer) = &self.observer {
-            observer.thinking(&self.mission.mission_id, false);
-        }
-
-        for (b, first) in begun.into_iter().zip(results) {
-            let first = match first {
-                Some(Ok(execution)) => Some(execution),
-                Some(Err(ModelError::Cancelled)) => {
-                    self.budget.abandon_model_call();
-                    self.cancelled = true;
-                    return Err(StopReason::Cancelled);
-                }
-                Some(Err(_)) => {
-                    self.budget.abandon_model_call();
-                    None
-                }
-                None => None,
-            };
-            let task_id = b.task_id.clone();
-            self.set_step(Some(&task_id));
-            let outcome = self.complete_task(b, model, first);
-            self.set_step(None);
-            self.save_checkpoint();
-            outcome?;
-        }
-        for task_id in rest {
-            self.set_step(Some(&task_id));
-            let outcome = self.run_one_task(&task_id, model);
-            self.set_step(None);
-            self.save_checkpoint();
-            outcome?;
-        }
-        Ok(())
-    }
-
-    /// ينفّذ عقدة واحدة: تخصيص وكيل، حجز نداء، تنفيذ، تسجيل، تحقّق.
-    fn run_one_task(&mut self, task_id: &str, model: &dyn AgentModel) -> Result<(), StopReason> {
-        match self.begin_task(task_id, model)? {
-            Some(begun) => self.complete_task(begun, model, None),
-            None => Ok(()),
-        }
-    }
-
-    /// بدء العقدة (E4: فُصل عن إتمامها بلا تغيير ترتيب): الوكيل، والمتخصّص، والسرد، وسياق الخطوة. `None` حين حُجبت.
-    fn begin_task(&mut self, task_id: &str, model: &dyn AgentModel) -> Result<Option<Begun>, StopReason> {
-        if self.is_cancelled() {
-            self.cancelled = true;
-            return Err(StopReason::Cancelled);
-        }
-        let Some(node) = self.graph.get(task_id).cloned() else {
-            return Ok(None);
-        };
-        // تبعية نجاح فاشلة تحجب العقدة بدل تشغيلها.
-        if self.graph.has_failed_success_dependency(&node) {
-            let _ = self.graph.set_state(task_id, TaskState::Blocked);
-            return Ok(None);
-        }
-        let Some(role) = self.planned_role(task_id, node.task_type).or_else(|| self.role_for(node.task_type)) else {
-            let _ = self.graph.set_state(task_id, TaskState::Blocked);
-            return Ok(None);
-        };
-
-        // الوكيل: هويته يصدرها وقت التشغيل، ودوره لا يمنحه سلطة.
-        self.budget.reserve_agent().map_err(StopReason::BudgetExhausted)?;
-        self.budget.acquire_active_agent().map_err(StopReason::BudgetExhausted)?;
-        let agent_id = self.clock.id();
-        let now = self.clock.now();
-        let mut agent = AgentInstance::new(&agent_id, &self.mission.mission_id, role, now);
-        agent.current_task_id = Some(task_id.to_string());
-        agent.state = AgentState::Working;
-        self.agents.push(agent);
-        let _ = self.graph.assign(task_id, &agent_id);
-        let _ = self.graph.set_state(task_id, TaskState::Running);
-        // خبرة المجال: تعليمات المتخصّص تدخل موجّه هذه العقدة، ومعرّفه يُسرد مع الخطوة ليراه المستخدم.
-        let specialist = self.specialist_for(&node, model);
-        if let Some(s) = specialist {
-            model.brief(&node.objective, &s.brief());
-        }
-        self.narrate(NarrationKind::Step, &node.title, specialist.map(|s| s.specialist_id.clone()));
-
-        if !matches!(node.task_type, TaskType::Review) {
-            // ما أبلغت عنه المهامّ السابقة يصل إلى هذه المهمّة، وإلا بنت على فراغ.
-            if self.recovery {
-                // تسليم منظَّم محدود: التقارير، والمتبقّي من العقد، والملفات الموجودة (Phase-08).
-                let unmet = self.unmet_now();
-                let sections = self.task_context(&node, &unmet);
-                model.note_task_context(&node.objective, &sections);
-            } else {
-                let upstream: Vec<(String, String)> = node
-                    .dependencies
-                    .iter()
-                    .filter_map(|d| {
-                        let summary = self.task_outputs.get(&d.task_id)?;
-                        let title = self.graph.get(&d.task_id).map(|t| t.title.clone()).unwrap_or_default();
-                        Some((title, summary.clone()))
-                    })
-                    .collect();
-                if !upstream.is_empty() {
-                    model.note_upstream(&node.objective, &upstream);
-                }
-            }
-        }
-        Ok(Some(Begun { task_id: task_id.to_string(), node, role, agent_id }))
-    }
-
-    /// إتمام عقدة بدأت: المراجعة أو التنفيذ (بنداء أول جرى سلفًا إن وُجد)، ثم تحرير الوكيل.
-    fn complete_task(&mut self, begun: Begun, model: &dyn AgentModel, first: Option<TaskExecution>) -> Result<(), StopReason> {
-        let Begun { task_id, node, role, agent_id } = begun;
-        let task_id = task_id.as_str();
-        let outcome = if matches!(node.task_type, TaskType::Review) {
-            self.run_review(task_id, &node, role, model)
-        } else {
-            self.run_execution_from(task_id, &agent_id, role, node.task_type, &node.objective, model, first)
-        };
-
-        self.budget.release_active_agent();
-        if let Some(a) = self.agents.iter_mut().find(|a| a.agent_id == agent_id) {
-            a.state = AgentState::Completed;
-            a.last_active_at = self.clock.now();
-        }
-        outcome
-    }
-
-    /// بصمة الحالة ذات المعنى: حالات العُقد ومحاولاتها وعدد الادّعاءات وتحوّر الرسم.
-    fn state_digest(&self) -> String {
-        let mut parts: Vec<String> = self
-            .graph
-            .nodes()
-            .map(|n| format!("{}:{}:{}", n.task_id, n.state.as_str(), n.attempt))
-            .collect();
-        parts.sort();
-        format!("rev={};claims={};{}", self.graph.revision, self.claims.len(), parts.join("|"))
-    }
-
-    /// الدور المسؤول عن نوع مهمّة، بترتيب السجل الثابت.
-    /// دور المخطّط للعقدة إن كان مفعّلًا ويجيز نوعها (المخطّط يقترح، والسجل يقرّر).
-    fn planned_role(&self, task_id: &str, task_type: TaskType) -> Option<AgentRole> {
-        let role = *self.planned_roles.get(task_id)?;
-        self.registry.descriptor(role).filter(|d| d.enabled && d.allows(task_type)).map(|d| d.agent_type)
-    }
-
-    fn role_for(&self, task_type: TaskType) -> Option<AgentRole> {
-        self.registry
-            .descriptors()
-            .iter()
-            .find(|d| d.enabled && d.allows(task_type))
-            .map(|d| d.agent_type)
     }
 
     fn report(&self) -> RunReport {
@@ -1515,36 +923,8 @@ mod tests {
     fn a_failure_text_never_exceeds_the_view_contract_bound() {
         let long = "x".repeat(2_000);
         for stop in [super::StopReason::ModelOutputInvalid(long.clone()), super::StopReason::ProviderUnavailable(long.clone()), super::StopReason::DeliverablesIncomplete(long)] {
-            assert!(super::failure_text(&stop).chars().count() <= super::FAILURE_REASON_MAX_CHARS);
+            assert!(super::support::failure_text(&stop).chars().count() <= super::FAILURE_REASON_MAX_CHARS);
         }
-    }
-
-    #[test]
-    fn two_steps_with_one_objective_get_distinct_keys_and_the_first_keeps_its_text() {
-        use super::super::task::{TaskNode, TaskType};
-        let mut nodes = vec![
-            TaskNode::new("t1", "m", "write", "write the note", TaskType::Build),
-            TaskNode::new("t2", "m", "write again", "write the note", TaskType::Build),
-            TaskNode::new("t3", "m", "check", "check the note", TaskType::Build),
-        ];
-        super::distinguish_objectives(&mut nodes);
-        assert_eq!(nodes[0].objective, "write the note");
-        assert_eq!(nodes[1].objective, "write the note (step 2 of the plan: write again)");
-        assert_eq!(nodes[2].objective, "check the note");
-        assert!(super::is_effectful("polaris.workspace.write") && !super::is_effectful("polaris.workspace.read"));
-    }
-
-    use super::observation_shows;
-
-    #[test]
-    fn an_observed_value_matches_only_what_was_actually_shown() {
-        // ما ظهر فعلًا يطابق مع اختلاف المسافات والحالة.
-        assert!(observation_shows("Request received —\n pending review", "request   RECEIVED"));
-        // ما لم يظهر لا يطابق، مهما قال الادّعاء عن نفسه.
-        assert!(!observation_shows("Request received — pending review", "ACCEPTED"));
-        // قيمة قصيرة جدًّا لا تُعدّ ظهورًا: تطابق أي نصّ تقريبًا.
-        assert!(!observation_shows("count: 1", "1"));
-        assert!(!observation_shows("ok", "ok"));
-        assert!(observation_shows("status: count: 1", "count: 1"));
+        assert!(super::support::is_effectful("polaris.workspace.write") && !super::support::is_effectful("polaris.workspace.read"));
     }
 }

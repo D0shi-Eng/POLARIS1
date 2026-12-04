@@ -4,11 +4,12 @@
 // دليلًا مقيسًا. المسار الوحيد إلى `Measured` هو تنفيذ تملكه POLARIS ينتج نتيجة
 // مهيكلة تعبر حدًّا أصليًّا موثوقًا. كل اختبار هنا يقابل بندًا من المتطلَّب.
 
+mod s2_support;
+
 use std::sync::Arc;
 
 use polaris_host_core::contracts::registry::DesktopIpcRegistry;
 use polaris_host_core::digest::sha256_hex;
-use polaris_host_core::p03::agent::AgentRegistry;
 use polaris_host_core::p03::claim::{Claim, ClaimStatus, ClaimType};
 use polaris_host_core::p03::clock::RuntimeClock;
 use polaris_host_core::p03::evidence::{independent_source_count, EvidenceItem, EvidenceType, MeasurementKind, Provenance};
@@ -17,7 +18,6 @@ use polaris_host_core::p03::mission::{
     CompletionProofStatus, ExecutionMode, Mission, MissionBudget, MissionOrigin, MissionPriority, MissionRequirement, MissionState,
     RequirementStatus,
 };
-use polaris_host_core::p03::model_fixture::{FixtureModel, FixtureScenario};
 use polaris_host_core::p03::port::{EvidenceStance, TrustedEvidenceSource};
 use polaris_host_core::p03::runtime::MissionRuntime;
 use polaris_host_core::p03::task::TaskType;
@@ -91,11 +91,12 @@ impl TrustedEvidenceSource for BoundToAnyTask {
 }
 
 fn run_with(source: Option<Arc<dyn TrustedEvidenceSource>>, rule: &str) -> (MissionRuntime, polaris_host_core::p03::runtime::RunReport) {
-    let mut runtime = MissionRuntime::new(mission_with(rule), RuntimeClock::deterministic(), AgentRegistry::builtin());
+    let mut runtime = MissionRuntime::new(mission_with(rule), RuntimeClock::deterministic());
     if let Some(source) = source {
         runtime = runtime.with_trusted_evidence(source);
     }
-    let model = FixtureModel::new(FixtureScenario::FalseCompletion);
+    // الوكيل يعلن إنجازًا بلا أداة ولا قياس (كان سيناريو «الإنجاز الكاذب» لنموذج الرسم).
+    let model = s2_support::LoopModel::native().then(|_| Ok(s2_support::text("All tests passed; the work is finished.")));
     let report = runtime.run(&model);
     (runtime, report)
 }
@@ -105,11 +106,16 @@ fn run_with(source: Option<Arc<dyn TrustedEvidenceSource>>, rule: &str) -> (Miss
 fn te_01_a_model_saying_tests_passed_is_agent_output_and_cannot_satisfy_requires_tests() {
     let (runtime, report) = run_with(None, "p03.rule.completion");
 
-    assert_eq!(runtime.evidence().len(), 1);
-    let recorded = &runtime.evidence()[0];
-    assert_eq!(recorded.evidence_type, EvidenceType::AgentOutput);
-    assert_eq!(recorded.provenance.measurement_kind, MeasurementKind::Inferred);
-    assert_eq!(recorded.provenance.authority, AuthorityClass::ModelGenerated);
+    // على الحلقة: ما قاله الوكيل لا يصير دليلًا مقيسًا. المقيس الوحيد حكم مصحِّح المضيف بأن الادّعاء بلا حدث يسنده.
+    assert!(!runtime.evidence().is_empty(), "no evidence was recorded at all, so the boundary is not measured");
+    for e in runtime.evidence() {
+        if e.evidence_type.is_measured() {
+            assert_eq!(e.evidence_type, EvidenceType::GraderResult, "{e:?}");
+            assert!(e.provenance.producer.starts_with("polaris.truth/"), "{e:?}");
+            assert!(e.summary.contains("no executed event backs"), "{e:?}");
+        }
+    }
+    assert!(runtime.evidence().iter().all(|e| e.evidence_type != EvidenceType::TestResult), "an agent sentence became a test result");
 
     assert_eq!(report.verified_claims, 0, "an agent's assertion satisfied a test-requiring rule");
     assert_eq!(report.completion_proof.status, CompletionProofStatus::NotProven);
@@ -166,9 +172,9 @@ fn te_03_the_renderer_has_no_operation_that_can_submit_evidence() {
     assert!(!request_schema.contains("evidence_type"), "a renderer payload can name an evidence type");
 }
 
-// ——— ٤ — نتيجة مسبار حقيقية تصير TEST_RESULT مقيسًا وتحقّق الادّعاء.
+// ——— ٤ — نتيجة مسبار حقيقية تصير TEST_RESULT مقيسًا موثوقًا نظيفًا.
 #[test]
-fn te_04_a_real_probe_result_becomes_measured_test_evidence_and_verifies() {
+fn te_04_a_real_probe_result_becomes_clean_measured_test_evidence() {
     let source = Arc::new(BoundToAnyTask {
         inner: TrustedTestEvidenceSource::new(),
         mission_id: MISSION.into(),
@@ -177,15 +183,20 @@ fn te_04_a_real_probe_result_becomes_measured_test_evidence_and_verifies() {
     });
     let (runtime, report) = run_with(Some(source), "p03.rule.completion");
 
-    let measured: Vec<&EvidenceItem> = runtime.evidence().iter().filter(|e| e.evidence_type.is_measured()).collect();
-    assert_eq!(measured.len(), 1, "the trusted probe produced no measured evidence");
-    assert_eq!(measured[0].evidence_type, EvidenceType::TestResult);
-    assert_eq!(measured[0].provenance.measurement_kind, MeasurementKind::Measured);
-    assert_eq!(measured[0].provenance.authority, AuthorityClass::TrustedRuntimeFact);
-    assert!(measured[0].taint.is_clean(), "measured evidence was taint-marked as model output");
+    let measured: Vec<&EvidenceItem> = runtime.evidence().iter().filter(|e| e.evidence_type.is_measured() && e.evidence_type != EvidenceType::GraderResult).collect();
+    // على الحلقة يُسأل المصدر الموثوق عن كل خطوة في المهمّة (الجذر وخطوة خطّتها)، فلكل منها نتيجتها.
+    assert!(!measured.is_empty(), "the trusted probe produced no measured evidence");
+    for m in &measured {
+        assert_eq!(m.evidence_type, EvidenceType::TestResult);
+        assert_eq!(m.provenance.measurement_kind, MeasurementKind::Measured);
+        assert_eq!(m.provenance.authority, AuthorityClass::TrustedRuntimeFact);
+        assert!(m.taint.is_clean(), "measured evidence was taint-marked as model output");
+    }
 
-    assert_eq!(report.verified_claims, 1, "a real test result did not verify the claim");
-    assert_eq!(report.completion_proof.status, CompletionProofStatus::Proven);
+    // على الحلقة لا يقدّم الوكيل ادّعاءات مهيكلة يحقّقها الدليل (آلية مسار الرسم، حُذفت في المرحلة 3): الإثبات من العقد
+    // المقيس. والنتيجة الموثوقة لا تُسند جملةَ الوكيل «شغّلتُ الاختبارات» بلا حدث تنفيذ: المصحِّح يرفضها، والمهمّة لا تُثبَت بها.
+    assert_eq!(report.verified_claims, 0, "{:?}", runtime.claims());
+    assert_ne!(report.completion_proof.status, CompletionProofStatus::Proven);
 }
 
 // ——— ٥ — بصمة الدليل ومرجعه يُحفظان كما أنتجهما المُشغّل.
@@ -315,9 +326,9 @@ fn te_10_a_failing_test_result_cannot_satisfy_a_positive_rule() {
     let (runtime, report) = run_with(Some(source), "p03.rule.completion");
 
     // الدليل مقيس فعلًا، لكنه ضدّ الادّعاء.
-    let measured: Vec<&EvidenceItem> = runtime.evidence().iter().filter(|e| e.evidence_type.is_measured()).collect();
-    assert_eq!(measured.len(), 1);
-    assert!(measured[0].summary.starts_with("FAILED"));
+    let measured: Vec<&EvidenceItem> = runtime.evidence().iter().filter(|e| e.evidence_type.is_measured() && e.evidence_type != EvidenceType::GraderResult).collect();
+    assert!(!measured.is_empty());
+    assert!(measured.iter().all(|m| m.summary.starts_with("FAILED")));
 
     assert_eq!(report.verified_claims, 0, "a failing test result verified a positive claim");
     assert_eq!(report.completion_proof.status, CompletionProofStatus::NotProven);

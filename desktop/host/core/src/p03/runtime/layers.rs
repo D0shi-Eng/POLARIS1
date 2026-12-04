@@ -469,16 +469,6 @@ impl MissionRuntime {
         self.settle_requirements();
     }
 
-    /// حكم مصحِّح الكود على ملاحظة مقيسة أظهرت قيمة ادّعاء حرفيًّا (ADR-041 §3.3). سلالته الملاحظة نفسها.
-    pub(super) fn observed_value_grade(&mut self, observation_id: &str, value: &str) -> String {
-        let summary = format!("[CODE_GRADER] the measured observation {observation_id} shows «{}» literally", bounded_preview(value, 300));
-        let id = self.measured_evidence(crate::p03::evidence::EvidenceType::GraderResult, "polaris.truth/observed_value", &format!("observation:{observation_id}"), &summary);
-        if let Some(item) = self.evidence.iter_mut().find(|e| e.evidence_id == id) {
-            item.provenance.lineage.push(observation_id.to_string());
-        }
-        id
-    }
-
     fn measured_evidence(&mut self, kind: crate::p03::evidence::EvidenceType, producer: &str, source: &str, summary: &str) -> String {
         let evidence_id = self.clock.id();
         self.evidence.push(EvidenceItem {

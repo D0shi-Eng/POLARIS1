@@ -12805,6 +12805,53 @@ body {
   line-height: 1.75;
 }
 
+/* مصنّف أو CSV جدولًا: رأس ثابت، وحدود خفيفة، وأعداد بمحاذاة وأرقام متساوية العرض. */
+.sheetview {
+  padding: 14px 16px;
+}
+.sheetview__sheet + .sheetview__sheet {
+  margin-top: 18px;
+}
+.sheetview__name {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted, inherit);
+}
+.sheetview__scroll {
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  border-radius: 8px;
+}
+.sheetview__table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 13px;
+}
+.sheetview__table th,
+.sheetview__table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.18));
+  text-align: start;
+  white-space: nowrap;
+}
+.sheetview__head th {
+  position: sticky;
+  top: 0;
+  font-weight: 600;
+  background: var(--surface-raised, rgba(127, 127, 127, 0.12));
+}
+.sheetview__table tr:last-child td {
+  border-bottom: none;
+}
+.sheetview__num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  direction: ltr;
+}
+
 .fileview__frame {
   display: block;
   inline-size: 100%;

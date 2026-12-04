@@ -26,7 +26,7 @@ export interface CompiledContractValidator {
 }
 
 /** بصمة المصدر نفسه الذي وُلّدت منه حزمة العقود. */
-export const CONTRACT_VALIDATORS_DIGEST: string = "3600d3a2eb9b9fe31f22469b92083c85b1100713bc4c467a3d17a4b6dfcead32";
+export const CONTRACT_VALIDATORS_DIGEST: string = "8dc3db65d2cce118f5873988c196538cc2f3dcf9eee7a72440e17d0c6f5d1532";
 
 /** المُحقِّقات بمراجعها، بنفس صيغة المرجع التي يسجّلها السجل. */
 export const CONTRACT_VALIDATORS: Readonly<Record<string, CompiledContractValidator>> = {

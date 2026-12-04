@@ -145,6 +145,67 @@ pub fn run(h: &Harness, fixture_port: u16, fixture_hits: &dyn Fn() -> usize) -> 
             s.record(id, Status::Blocked, "the Python runtime could not be prepared", prepared.clone());
         }
     }
+    // DEF-35 (Node، 2026-11-17): Node المملوك يعمل في AppContainer الحقيقي. قِيس في CMP-REACT أن Node ينهار بـ
+    // `EPERM: lstat 'C:\'` لأن محمّل الوحدات وnpm يتتبّعان المسار من الجذر الذي لا يقرؤه الصندوق.
+    let node = h.host().phase08().map(|p08| if p08.execution.catalog().node_preparable() { Ok(false) } else { Err("Node.js is not installed on this computer".to_string()) });
+    match node {
+        Some(Ok(_)) => {
+            // مهمّة جديدة أوّل أمر فيها `npm install`، كما يحدث في مهمّة الوكيل (أوّل تشغيل يُنشئ ملفّ AppContainer ويمنح المساحة).
+            let mut pn = crate::probe::Probe::new(h, "node first command");
+            // تثبيت حقيقي وبناء Vite، كما في CMP-REACT، بمهلة محدودة.
+            let pkg = r#"{"name":"hello-falcon","private":true,"version":"1.0.0","type":"module","scripts":{"dev":"vite","build":"vite build"},"dependencies":{"@vitejs/plugin-react":"latest","vite":"latest","react":"latest","react-dom":"latest"},"devDependencies":{}}"#;
+            let _ = pn.invoke("polaris.workspace.write", json!({ "path": "work/npmprobe/package.json", "content": pkg }));
+            let _ = pn.invoke("polaris.workspace.write", json!({ "path": "work/npmprobe/index.html", "content": "<!doctype html><div id=\"root\"></div><script type=\"module\" src=\"/main.jsx\"></script>" }));
+            let _ = pn.invoke("polaris.workspace.write", json!({ "path": "work/npmprobe/vite.config.js", "content": "import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+export default defineConfig({ plugins: [react()] });
+" }));
+            let _ = pn.invoke("polaris.workspace.write", json!({ "path": "work/npmprobe/main.jsx", "content": "import { createRoot } from 'react-dom/client';\ncreateRoot(document.getElementById('root')).render(<h1>Hello Falcon</h1>);\n" }));
+            // كما في CMP-REACT: أمر PowerShell قبل التثبيت في مجلد المشروع نفسه.
+            let _ = pn.invoke("polaris.execution.command", json!({ "command": "Get-Content -Raw package.json", "working_directory": "work/npmprobe", "timeout_seconds": 30 }));
+            let (_, installed) = pn.invoke_with_decision("polaris.execution.command", json!({ "command": "npm install; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; npm run build", "working_directory": "work\\npmprobe", "timeout_seconds": 900 }), true);
+            s.record("P08-SBX-NPM-INSTALL", Status::of(installed.as_ref().is_some_and(|c| c.ok() && c.summary.contains("SUCCEEDED (exit 0)"))), installed.as_ref().map(|c| c.summary.clone()).unwrap_or_default(), installed.map(|c| c.view()).unwrap_or(Value::Null));
+            let c = pn.invoke("polaris.execution.command", json!({ "command": "node -e \"const fs=require('fs');console.log('NODE-REAL', fs.realpathSync('.').length > 3, 6*7)\"", "timeout_seconds": 60 }));
+            s.record("P08-SBX-NODE-RUN", Status::of(c.ok() && c.observation.contains("NODE-REAL true 42")), &c.summary, c.view());
+            let c = pn.invoke("polaris.execution.command", json!({ "command": "npm --version", "timeout_seconds": 120 }));
+            let npm_ok = c.ok() && c.observation.lines().any(|l| l.trim().split('.').count() == 3 && l.trim().chars().all(|ch| ch.is_ascii_digit() || ch == '.'));
+            s.record("P08-SBX-NPM-RUN", Status::of(npm_ok), &c.summary, c.view());
+            // npm بشبكة ممنوحة يبلغ السجلّ العام (قِيس 2026-11-17: `npm install` انتهى TIMED_OUT بعد 900 ث في CMP-REACT).
+            let (_, granted) = pn.invoke_with_decision("polaris.execution.command", json!({ "command": "npm view react version --loglevel=http", "network": true, "timeout_seconds": 120 }), true);
+            let reached = granted.as_ref().is_some_and(|c| c.ok() && c.observation.lines().any(|l| { let t = l.trim(); t.split('.').count() == 3 && t.chars().all(|ch| ch.is_ascii_digit() || ch == '.') }));
+            s.record("P08-SBX-NPM-REGISTRY", Status::of(reached), granted.as_ref().map(|c| c.summary.clone()).unwrap_or_else(|| "no approval was requested".into()), granted.map(|c| c.view()).unwrap_or(Value::Null));
+            // قيد AppContainer مقيس: لا أنبوب مسمّى في المساحة العامة، و`LOCAL\` مسموح. libuv يُنشئ أنابيب العمليات الفرعية في
+            // العامة ويعيد المحاولة بلا نهاية؛ طبقة التوافق تجعل ذلك رفضًا فوريًّا (EPERM) بدل تجمّد، وتترك stdio الموروث يعمل.
+            let global = pn.invoke("polaris.execution.command", json!({ "command": "try { $s = New-Object System.IO.Pipes.NamedPipeServerStream('uv-polaris-probe'); 'PIPE-OK'; $s.Dispose() } catch { 'PIPE-DENIED' }", "timeout_seconds": 20 }));
+            s.record("P08-SBX-PIPE-RULE", Status::of(global.observation.contains("PIPE-DENIED")), "a global named pipe is denied to the sandbox (the rule the Node layer works around)", global.view());
+            for (id, script, expect) in [
+                ("P08-SBX-NODE-CHILD-FAILS-FAST", "try { require('child_process').execFileSync('cmd.exe', ['/c', 'echo', 'hi']); console.log('RAN') } catch (e) { console.log('REFUSED', e.code, /POLARIS sandbox/.test(e.message)) }", "REFUSED EPERM true"),
+                ("P08-SBX-NODE-CHILD-INHERIT", "const r = require('child_process').spawnSync('cmd.exe', ['/c', 'echo', 'INHERIT-OK'], { stdio: 'inherit' }); console.log('STATUS', r.status)", "INHERIT-OK"),
+            ] {
+                let path = format!("work/npmprobe/{id}.cjs");
+                let _ = pn.invoke("polaris.workspace.write", json!({ "path": path, "content": script }));
+                let c = pn.invoke("polaris.execution.command", json!({ "command": format!("node {id}.cjs"), "working_directory": "work/npmprobe", "timeout_seconds": 30 }));
+                s.record(id, Status::of(c.ok() && c.summary.contains("SUCCEEDED (exit 0)") && c.observation.contains(expect)), &c.summary, c.view());
+            }
+            let c = pn.invoke("polaris.execution.command", json!({ "command": "node node_modules/vite/bin/vite.js build", "working_directory": "work/npmprobe", "timeout_seconds": 90 }));
+            s.record("P08-SBX-VITE-BUILD-DIRECT", Status::of(c.ok() && c.summary.contains("SUCCEEDED (exit 0)") && c.observation.contains("built in")), &c.summary, c.view());
+            let c = pn.invoke("polaris.execution.command", json!({ "command": "npm run build", "working_directory": "work/npmprobe", "timeout_seconds": 90 }));
+            s.record("P08-SBX-VITE-BUILD", Status::of(c.ok() && c.summary.contains("SUCCEEDED (exit 0)") && c.observation.contains("built in")), &c.summary, c.view());
+            // رؤية Node محصورة في المساحة: مجلد بلا مشروع لا يجعل npm يتّخذ مشروعًا من ملفّات المستخدم خارجها (قِيس 2026-11-17:
+            // `package.json` شارد في TEMP المستخدم صار بادئة المشروع، فحاول npm إنشاءها خارج المساحة).
+            let _ = pn.invoke("polaris.workspace.write", json!({ "path": "work/noproject/readme.txt", "content": "no package here" }));
+            let c = pn.invoke("polaris.execution.command", json!({ "command": "npm prefix", "working_directory": "work/noproject", "timeout_seconds": 60 }));
+            let inside = c.observation.lines().map(str::trim).any(|l| l.replace('\\', "/").to_lowercase().ends_with("/work/noproject"));
+            s.record("P08-SBX-NPM-PREFIX-CONFINED", Status::of(c.ok() && inside), c.observation.lines().find(|l| l.contains(':')).unwrap_or("").to_string(), c.view());
+            pn.finish();
+        }
+        other => {
+            let why = match other { Some(Err(e)) => e, _ => "phase-08 is unavailable".to_string() };
+            for id in ["P08-SBX-NODE-RUN", "P08-SBX-NPM-RUN"] {
+                s.record(id, Status::Blocked, format!("Node.js could not be prepared: {why}"), Value::Null);
+            }
+        }
+    }
     let (first, second) = p.invoke_with_decision("polaris.execution.python", json!({ "code": "import urllib.request\nprint(urllib.request.urlopen('https://example.org').status)\n", "network": true }), false);
     s.record("P08-SBX-NETWORK-NEEDS-APPROVAL", Status::of(p.awaiting(&first) && second.as_ref().is_none_or(|c| !c.ok())), "a network run waits for a human, and a denial runs nothing", json!({ "first": first.view(), "after_deny": second.map(|c| c.view()) }));
     let runs = h.call("execution.runs", json!({ "mission_id": p.mission_id })).unwrap_or(Value::Null);

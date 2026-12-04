@@ -249,6 +249,11 @@ impl MissionObserver for ReleaseSandboxObserver {
 pub struct ObserverChain(pub Vec<Arc<dyn MissionObserver>>);
 
 impl MissionObserver for ObserverChain {
+    fn mission_started(&self, mission_id: &str, objective: &str) {
+        for o in &self.0 {
+            o.mission_started(mission_id, objective);
+        }
+    }
     fn task_finished(&self, note: &crate::p03::port::TaskOutcomeNote) {
         for o in &self.0 {
             o.task_finished(note);

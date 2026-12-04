@@ -6,7 +6,7 @@
 export type SchemaDocument = Record<string, unknown>;
 
 /** بصمة المصدر الذي وُلّد منه هذا الملف. */
-export const CONTRACT_BUNDLE_DIGEST = "3600d3a2eb9b9fe31f22469b92083c85b1100713bc4c467a3d17a4b6dfcead32";
+export const CONTRACT_BUNDLE_DIGEST = "8dc3db65d2cce118f5873988c196538cc2f3dcf9eee7a72440e17d0c6f5d1532";
 
 /** المخططات بمعرّفاتها المسارية، وهي نفس المعرّفات التي يسجّلها `contracts/src/registry.ts`. */
 export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {

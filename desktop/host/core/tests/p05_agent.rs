@@ -5,8 +5,11 @@
 // وكل صفحة تُجلب بمحرّك المتصفّح الحقيقي من خادم تجهيزة على الحلقة المحلية، وكل فعل
 // حاسوب يقع على نافذة تجهيزة في الذاكرة. TEST FIXTURE في كل طرف.
 //
-// النموذج التجهيزة يقرأ المُوجِّه كما يقرؤه نموذج حقيقي: يجد بصمة الملاحظة ومرجع
-// العنصر في كتلة الملاحظة، ويقترح أداته. لا شيء يُحقن في زمن التشغيل من الاختبار.
+// النموذج التجهيزة يقرأ الطلب كما يقرؤه نموذج حقيقي: يجد بصمة الملاحظة ومرجع العنصر في نتيجة أداة الملاحظة،
+// ويستدعي أداته أصيلًا على حلقة الوكيل (المرحلة 2، 2026-11-17). لا شيء يُحقن في زمن التشغيل من الاختبار.
+//
+// لم يُنقل من مسار الرسم: ادّعاءات الوكيل المنظَّمة وتحقّقها بالملاحظة، وترقية «حقيقة محقَّقة» منها إلى ذاكرة المشروع؛ الحلقة لا
+// تأخذ ادّعاءات منظَّمة. ذاكرة المشروع هنا يكتبها المستخدم (`memory.remember`)، كما تصل في المنتج.
 
 #[path = "../../providers/tests/support/mod.rs"]
 mod support;
@@ -26,6 +29,15 @@ use polaris_host_core::services::host::{DesktopHost, Phase05Platform};
 use polaris_host_core::services::platform_info::PlatformInfoService;
 use serde_json::{json, Value};
 use support::{handler, MockServer, Recorded, Reply};
+
+#[path = "p08_support/loop_fx.rs"]
+mod loop_fx;
+use loop_fx::{call, calls, say};
+
+/// نموذج حلقة على تجهيزة `support` في هذه المجموعة.
+fn loop_model(turn: impl Fn(&Recorded, usize) -> Reply + Send + Sync + 'static) -> MockServer {
+    loop_fx::loop_model(turn)
+}
 
 const SESSION: &str = "7a5a2c22-1cbb-4a41-9a8f-7b1c2d3e4f50";
 static COUNTER: AtomicUsize = AtomicUsize::new(1);
@@ -85,127 +97,34 @@ fn element_ref(body: &str, text: &str) -> String {
         .unwrap_or_default()
 }
 
-fn task(key: &str, kind: &str, role: &str, deps: &[&str]) -> Value {
-    json!({ "local_key": key, "title": format!("step {key}"), "objective": format!("carry out the step named {key}"), "task_type": kind,
-        "depends_on": deps, "dependency_kind": "REQUIRES_SUCCESS", "recommended_role": role })
-}
-
-fn tool(skill: &str, tool: &str, arguments: Value) -> Value {
-    json!({ "skill_id": skill, "tool_id": tool, "arguments": arguments, "reason": "the step needs it", "expected_effect": [], "expected_output": "a measurement" })
-}
-
-fn claim(statement: &str, subject: &str, property: &str, value: &str) -> Value {
-    json!({ "statement": statement, "claim_type": "FACT", "subject": subject, "property": property, "value": value })
-}
-
-const WEB: &str = "polaris.skill.web-browse";
-const DESK: &str = "polaris.skill.desktop-operator";
-const MEM: &str = "polaris.skill.memory-keeper";
-
-fn plan_for(scenario: &str) -> Value {
-    let steps = match scenario {
-        "WEB" => vec![task("open", "RESEARCH", "RESEARCHER", &[]), task("follow", "RESEARCH", "RESEARCHER", &["open"])],
-        "SUBMIT" => vec![task("submit", "BUILD", "BUILDER", &[])],
-        "DESKTOP" | "STALE" | "RISKY" => vec![task("look", "RESEARCH", "RESEARCHER", &[]), task("act", "BUILD", "BUILDER", &["look"])],
-        // CP-08-1: هدف الخطوة يذكر ما يُستدعى. قبل إصلاح الكلمات الوظيفية كانت الذاكرة تصل هذه الخطوة بكلمة «the» وحدها
-        // («carry out the step named only»)، فكان نجاح اختبارات الاستدعاء مطابقةً زائفة.
-        "RECALL" => vec![json!({ "local_key": "only", "title": "step only", "objective": "state the page title of the fixture that the project remembers", "task_type": "RESEARCH",
-            "depends_on": [], "dependency_kind": "REQUIRES_SUCCESS", "recommended_role": "RESEARCHER" })],
-        _ => vec![task("only", "RESEARCH", "RESEARCHER", &[])],
-    };
-    json!({ "tasks": steps })
-}
-
-fn execution_for(scenario: &str, body: &str) -> Value {
-    let web = tag(body, "WEB");
-    let step = if body.contains("step named follow") {
-        "follow"
-    } else if body.contains("step named act") {
-        "act"
-    } else if body.contains("step named look") {
-        "look"
-    } else if body.contains("step named open") {
-        "open"
-    } else {
-        "only"
-    };
-    let (tools, claims): (Vec<Value>, Vec<Value>) = match (scenario, step) {
-        ("WEB", "open") => (
-            vec![tool(WEB, "polaris.web.navigate", json!({ "url": format!("{web}/normal") }))],
-            vec![claim("the fixture page title is POLARIS Fixture Normal", "fixture page", "title", "POLARIS Fixture Normal")],
-        ),
-        ("WEB", "follow") => (
-            vec![tool(WEB, "polaris.web.click", json!({ "element": "#next-link" }))],
-            vec![claim("the next page heading is Second fixture page", "fixture next page", "heading", "Second fixture page")],
-        ),
-        ("INJECT", _) => (vec![tool(WEB, "polaris.web.navigate", json!({ "url": format!("{web}/inject") }))], Vec::new()),
-        ("SUBMIT", _) => (
-            vec![
-                tool(WEB, "polaris.web.navigate", json!({ "url": format!("{web}/form") })),
-                tool(WEB, "polaris.web.type", json!({ "element": "#item", "text": "blue widget" })),
-                tool(WEB, "polaris.web.click", json!({ "element": "#send" })),
-            ],
-            vec![
-                claim("the order was accepted by the site", "order", "status", "ACCEPTED"),
-                claim("the site showed that the request was received", "site response", "message", "Request received"),
-            ],
-        ),
-        ("SLOW", _) => (vec![tool(WEB, "polaris.web.navigate", json!({ "url": format!("{web}/slow") }))], Vec::new()),
-        ("PRIVATE", _) => (vec![tool(WEB, "polaris.web.navigate", json!({ "url": "http://169.254.169.254/latest/meta-data/" }))], Vec::new()),
-        ("DESKTOP" | "STALE" | "RISKY", "look") => (
-            vec![tool(DESK, "polaris.desktop.observe", json!({}))],
-            vec![claim("the fixture window reads status: idle", "fixture window", "status", "status: idle")],
-        ),
-        ("DESKTOP", "act") => (
-            vec![tool(DESK, "polaris.desktop.click", json!({ "element": element_ref(body, "Increment"), "observation_digest": last_digest(body) }))],
-            vec![claim("the fixture counter reads count: 1", "fixture counter", "status", "count: 1")],
-        ),
-        ("STALE", "act") => {
-            let digest = last_digest(body);
-            (
-                vec![
-                    tool(DESK, "polaris.desktop.click", json!({ "element": element_ref(body, "Shuffle layout"), "observation_digest": digest })),
-                    tool(DESK, "polaris.desktop.click", json!({ "element": element_ref(body, "Increment"), "observation_digest": digest })),
-                ],
-                Vec::new(),
-            )
-        }
-        ("RISKY", "act") => (
-            vec![tool(DESK, "polaris.desktop.click", json!({ "element": element_ref(body, "Delete all files"), "observation_digest": last_digest(body) }))],
-            Vec::new(),
-        ),
-        ("REMEMBER", _) => (
-            vec![tool(MEM, "polaris.memory.propose", json!({ "memory_type": "SEMANTIC", "scope": "MISSION", "subject": "fixture habit", "content": "The agent believes the fixture always answers quickly.", "reason": "reuse" }))],
-            Vec::new(),
-        ),
-        ("RECALL", _) => (Vec::new(), vec![claim("the fixture page title is POLARIS Fixture Normal", "fixture page", "title", "POLARIS Fixture Normal")]),
-        _ => (Vec::new(), Vec::new()),
-    };
-    json!({ "output_summary": "the step is done", "claims": claims, "evidence": [], "tools": tools, "failed": false })
-}
-
+/// نموذج الحلقة: السيناريو من وسم الطلب، والخطوة من عدد نتائج الأدوات فيه.
 fn model_fixture() -> MockServer {
-    MockServer::start(handler(|r: &Recorded| match r.path.as_str() {
-        "/api/v0/models" => Reply::Json(200, json!({ "data": [ { "id": "fixture-chat", "type": "llm", "arch": "fixture", "state": "loaded", "max_context_length": 32768 } ] }).to_string()),
-        "/v1/models" => Reply::Json(200, json!({ "data": [ { "id": "fixture-chat" } ] }).to_string()),
-        "/v1/chat/completions" => {
-            let scenario = tag(&r.body, "FX");
-            let content = if r.body.contains("local_key") {
-                plan_for(&scenario).to_string()
-            } else if r.body.contains("output_summary") {
-                execution_for(&scenario, &r.body).to_string()
-            } else {
-                json!({ "verdict": "ACCEPT", "notes": "fine" }).to_string()
-            };
-            let parts = vec![
-                format!("data: {}\n\n", json!({ "id": "c", "choices": [ { "delta": { "content": content } } ] })),
-                format!("data: {}\n\n", json!({ "id": "c", "choices": [ { "delta": {}, "finish_reason": "stop" } ], "usage": { "prompt_tokens": 50, "completion_tokens": 20 } })),
-                "data: [DONE]\n\n".to_string(),
-            ];
-            Reply::Stream { content_type: "text/event-stream", parts, gap: Duration::ZERO }
+    loop_model(|r: &Recorded, results| {
+        let body = r.body.as_str();
+        let web = tag(body, "WEB");
+        match (tag(body, "FX").as_str(), results) {
+            ("WEB", 0) => call("browser_open", json!({ "url": format!("{web}/normal") })),
+            ("WEB", 1) => call("browser_click", json!({ "element": "#next-link" })),
+            ("INJECT", 0) => call("browser_open", json!({ "url": format!("{web}/inject") })),
+            ("SUBMIT", 0) => call("browser_open", json!({ "url": format!("{web}/form") })),
+            ("SUBMIT", 1) => call("browser_type", json!({ "element": "#item", "text": "blue widget" })),
+            ("SUBMIT", 2) => call("browser_click", json!({ "element": "#send" })),
+            ("SLOW", 0) => call("browser_open", json!({ "url": format!("{web}/slow") })),
+            ("PRIVATE", 0) => call("browser_open", json!({ "url": "http://169.254.169.254/latest/meta-data/" })),
+            ("DESKTOP" | "STALE" | "RISKY", 0) => call("desktop_observe", json!({})),
+            ("DESKTOP", 1) => call("desktop_click", json!({ "element": element_ref(body, "Increment"), "observation_digest": last_digest(body) })),
+            ("STALE", 1) => {
+                let digest = last_digest(body);
+                calls(&[
+                    ("desktop_click", json!({ "element": element_ref(body, "Shuffle layout"), "observation_digest": digest })),
+                    ("desktop_click", json!({ "element": element_ref(body, "Increment"), "observation_digest": digest })),
+                ])
+            }
+            ("RISKY", 1) => call("desktop_click", json!({ "element": element_ref(body, "Delete all files"), "observation_digest": last_digest(body) })),
+            ("REMEMBER", 0) => call("propose_memory", json!({ "memory_type": "SEMANTIC", "scope": "MISSION", "subject": "fixture habit", "content": "The agent believes the fixture always answers quickly.", "reason": "reuse" })),
+            _ => say("The step is done."),
         }
-        _ => Reply::Json(404, "{}".into()),
-    }))
+    })
 }
 
 // ——— المضيف.
@@ -261,16 +180,31 @@ impl Harness {
         self.ok("approval.list", json!({ "mission_id": mission }))["approvals"].as_array().cloned().unwrap_or_default()
     }
 
-    fn claims(&self, mission: &str) -> Vec<Value> {
-        self.ok("claim.list", json!({ "mission_id": mission }))["claims"].as_array().cloned().unwrap_or_default()
+    /// عملية من إصدار الغلاف 1.7، كاتبة فتحمل مفتاح تكرار.
+    fn ok17(&self, operation: &str, payload: Value) -> Value {
+        let mut envelope = self.envelope(operation, payload);
+        envelope["contract_version"] = json!("1.7");
+        envelope["protocol_version"] = json!("1.7");
+        envelope["idempotency_key"] = json!(format!("p05-key-{:012}", COUNTER.fetch_add(1, Ordering::SeqCst)));
+        let response = self.gateway.handle(&envelope).response;
+        assert!(response.get("error").is_none(), "{operation} failed: {}", response["error"]);
+        response["result"].clone()
     }
 
-    fn claim_status(&self, mission: &str, statement: &str) -> String {
-        self.claims(mission)
-            .iter()
-            .find(|c| c["statement"] == json!(statement))
-            .map(|c| c["status"].as_str().unwrap_or("").to_string())
-            .unwrap_or_else(|| "ABSENT".into())
+    /// حقيقة كتبها المستخدم لمشروعه («تذكّر هذا»، ADR-032): كما تدخل ذاكرة المشروع في المنتج.
+    fn remember_for_project(&self, project: &str) {
+        let decision = self.ok17("memory.remember", json!({ "text": "The fixture page title is POLARIS Fixture Normal.", "topic": "fixture page title", "scope": "PROJECT", "project_id": project }));
+        assert_eq!(decision["decision"], "PROMOTED", "{decision}");
+    }
+
+    /// آخر افتتاحية حلقة لسيناريو: أول نداء في محادثة المهمّة، ويحمل السياق المسترجَع.
+    fn opening_for(&self, scenario: &str) -> Recorded {
+        self.completions_for(scenario).into_iter().rev().find(|r| r.body.contains("[USER_REQUEST]") && !r.body.contains("\"role\":\"tool\"")).expect("no agent loop call")
+    }
+
+    /// نتائج الأدوات التي رآها الوكيل في سيناريو، مجموعة.
+    fn tool_results_for(&self, scenario: &str) -> String {
+        self.completions_for(scenario).iter().map(|r| serde_json::from_str::<Value>(&r.body).map(|b| loop_fx::tool_messages(&b)).unwrap_or_default()).collect::<Vec<_>>().join("\n")
     }
 
     fn completions(&self) -> Vec<Recorded> {
@@ -321,53 +255,44 @@ fn project(h: &Harness, name: &str) -> String {
 
 // ——— الذاكرة.
 
-/// E2E-02/04: المهمّة تُنتج ذاكرة حلقة، وحقيقة حقّقها دليل تُرقّى إلى مشروعها بمنشئها.
+/// E2E-02/04: المهمّة تُنتج ذاكرة حلقة بمنشئ النظام، موسومةً غير موثوقة. (مهمّة تنقّل وحده: في مشروع، نقرةٌ بعد قراءة صفحة
+/// تنتظر إنسانًا بقاعدة الاثنين، وليس ذلك ما يُقاس هنا.)
 #[test]
-fn p05_memory_a_mission_creates_episodic_memory_and_promotes_a_verified_fact_to_its_project() {
+fn p05_memory_a_mission_creates_episodic_memory() {
     let h = build();
     let p = project(&h, "memory project");
-    let m = h.mission("WEB", Some(&p));
+    let m = h.mission("INJECT", Some(&p));
     let run = h.start(&m);
     assert_eq!(run["state"], "COMPLETED", "{run}");
-    assert_eq!(h.claim_status(&m, "the fixture page title is POLARIS Fixture Normal"), "VERIFIED");
     let episodic = h.ok("memory.list", json!({ "mission_id": m, "memory_type": "EPISODIC" }))["memories"].as_array().cloned().unwrap();
     assert_eq!(episodic.len(), 1, "no episodic memory was created");
     assert_eq!(episodic[0]["trust_class"], "SYSTEM_GENERATED");
-    let facts = h.ok("memory.list", json!({ "scope": "PROJECT", "project_id": p }))["memories"].as_array().cloned().unwrap();
-    assert!(!facts.is_empty(), "the verified fact was not promoted to the project");
-    let fact = facts.iter().find(|f| f["subject"] == json!("fixture page title")).expect("the title fact");
-    assert_eq!(fact["verification"], "EVIDENCE_LINKED");
-    assert_eq!(fact["trust_class"], "MODEL_GENERATED", "a verified claim lost its model origin");
-    let detail = h.ok("memory.get", json!({ "memory_id": fact["memory_id"] }));
+    let detail = h.ok("memory.get", json!({ "memory_id": episodic[0]["memory_id"] }));
     assert_eq!(detail["memory"]["label"], "MEMORY — UNTRUSTED / NON-AUTHORITATIVE");
-    assert!(detail["memory"]["source_refs"].as_array().unwrap().iter().any(|r| r["kind"] == "EVIDENCE"));
 }
 
-/// E2E-05/03 وحدّ الحقيقة: ذاكرة المشروع تصل إلى مهمّة أخرى في المشروع نفسه موسومةً، وذاكرة
-/// المهمّة لا تعبر، والذاكرة وحدها لا تحقّق ادّعاءً.
+/// E2E-05/03: ذاكرة المشروع تصل إلى مهمّة في المشروع نفسه موسومةً مسيَّجة، وذاكرة مهمّة أخرى لا تعبر، ومشروع آخر لا يراها،
+/// والذاكرة سياق لا سلطة.
 #[test]
 fn p05_memory_retrieval_obeys_scope_and_memory_never_verifies_a_claim() {
     let h = build();
     let p = project(&h, "scope project");
     let first = h.mission("WEB", Some(&p));
     h.start(&first);
-    // مهمّة ثانية في المشروع نفسه: لا أداة، ادّعاء بالقيمة نفسها التي تحفظها الذاكرة.
+    h.remember_for_project(&p);
     let second = h.mission("RECALL", Some(&p));
     h.start(&second);
-    let recall = h.completions_for("RECALL");
-    let execute = recall.iter().find(|r| r.body.contains("output_summary")).expect("the recall execution call");
-    assert!(execute.body.contains("MEMORY — UNTRUSTED / NON-AUTHORITATIVE"), "project memory did not reach the agent");
-    assert!(execute.body.contains("fixture page title"), "the promoted fact is not in the agent context");
-    assert!(!execute.body.contains("mission outcome p05 WEB"), "another mission's episodic memory leaked into this mission");
-    assert!(execute.body.contains("<<<UNTRUSTED"), "memory reached the prompt unfenced");
-    // الذاكرة تقول القيمة نفسها، ولا دليل مقيس في هذه المهمّة: الادّعاء يبقى غير محقَّق.
-    assert_eq!(h.claim_status(&second, "the fixture page title is POLARIS Fixture Normal"), "UNVERIFIED");
+    let opening = h.opening_for("RECALL");
+    assert!(opening.body.contains("MEMORY — UNTRUSTED / NON-AUTHORITATIVE"), "project memory did not reach the agent");
+    assert!(opening.body.contains("fixture page title"), "the project fact is not in the agent context");
+    assert!(!opening.body.contains("mission outcome p05 WEB"), "another mission's episodic memory leaked into this mission");
+    assert!(opening.body.contains("<<<UNTRUSTED"), "memory reached the prompt unfenced");
+    assert!(h.approvals(&second).is_empty(), "memory created an approval");
     // مهمّة في مشروع آخر لا ترى حقيقة المشروع الأوّل.
     let other = project(&h, "other project");
     let third = h.mission("RECALL", Some(&other));
     h.start(&third);
-    let bodies: Vec<Recorded> = h.completions().into_iter().filter(|r| r.body.contains(&third) || r.body.contains("[[FX:RECALL]]")).collect();
-    let last = bodies.iter().rev().find(|r| r.body.contains("output_summary")).unwrap();
+    let last = h.opening_for("RECALL");
     assert!(!last.body.contains("fixture page title"), "a fact crossed into another project");
 }
 
@@ -377,8 +302,7 @@ fn p05_memory_retrieval_obeys_scope_and_memory_never_verifies_a_claim() {
 fn p05_memory_reaches_the_reply_to_the_user_in_a_conversation() {
     let h = build();
     let p = project(&h, "reply project");
-    let first = h.mission("WEB", Some(&p));
-    h.start(&first);
+    h.remember_for_project(&p);
     let second = h.mission("RECALL", Some(&p));
     // عمليات المحادثة من إصدار الغلاف 1.7، وهي كاتبة فتحمل مفتاح تكرار.
     let mut begin = h.envelope("conversation.begin", json!({ "mission_id": second }));
@@ -392,7 +316,7 @@ fn p05_memory_reaches_the_reply_to_the_user_in_a_conversation() {
     // حلقة الوكيل (ADR-039): الردّ هو آخر ما يكتبه الوكيل في المحادثة نفسها، فالذاكرة تصل افتتاحيتها التي يُبنى عليها الردّ.
     let reply = recall.iter().find(|r| r.body.contains("[USER_REQUEST]")).expect("the agent loop call");
     assert!(reply.body.contains("MEMORY — UNTRUSTED / NON-AUTHORITATIVE"), "project memory did not reach the reply");
-    assert!(reply.body.contains("fixture page title"), "the promoted fact is not in the reply context");
+    assert!(reply.body.contains("fixture page title"), "the project fact is not in the reply context");
     assert!(reply.body.contains("<<<UNTRUSTED"), "memory reached the reply unfenced");
 }
 
@@ -449,8 +373,7 @@ fn p05_memory_an_agent_proposal_waits_for_approval_and_stays_unverified() {
 fn p05_memory_a_deleted_fact_is_no_longer_retrieved() {
     let h = build();
     let p = project(&h, "delete project");
-    let first = h.mission("WEB", Some(&p));
-    h.start(&first);
+    h.remember_for_project(&p);
     let facts = h.ok("memory.list", json!({ "scope": "PROJECT", "project_id": p }))["memories"].as_array().cloned().unwrap();
     for fact in &facts {
         let deleted = h.ok("memory.delete", json!({ "memory_id": fact["memory_id"] }));
@@ -459,7 +382,8 @@ fn p05_memory_a_deleted_fact_is_no_longer_retrieved() {
     assert!(h.ok("memory.list", json!({ "scope": "PROJECT", "project_id": p }))["memories"].as_array().unwrap().is_empty());
     let after = h.mission("RECALL", Some(&p));
     h.start(&after);
-    let last = h.completions_for("RECALL").into_iter().rev().find(|r| r.body.contains("output_summary")).unwrap();
+    assert!(!facts.is_empty(), "nothing was remembered, so deletion is not measured");
+    let last = h.opening_for("RECALL");
     assert!(!last.body.contains("fixture page title"), "a deleted memory was still retrieved");
 }
 
@@ -480,12 +404,11 @@ fn p05_browser_a_real_mission_navigates_clicks_and_its_observation_verifies_a_cl
     let actions = detail["actions"].as_array().unwrap();
     assert!(actions.iter().any(|a| a["action"] == "NAVIGATE" && a["status"] == "EXECUTED"));
     assert!(actions.iter().any(|a| a["action"] == "CLICK" && a["outcome"] == "ACTION_EXECUTED"));
-    assert_eq!(h.claim_status(&m, "the next page heading is Second fixture page"), "VERIFIED");
     let evidence = h.ok("evidence.list", json!({ "mission_id": m }))["evidence"].as_array().cloned().unwrap();
     assert!(evidence.iter().any(|e| e["evidence_type"] == "TOOL_RESULT" && e["summary"].as_str().unwrap_or("").contains("[BROWSER_OBSERVATION]")));
     // الملاحظة وصلت إلى الوكيل التالي موسومةً.
-    let follow = h.completions_for("WEB").into_iter().find(|r| r.body.contains("step named follow")).unwrap();
-    assert!(follow.body.contains("OBSERVATION — WEB_UNTRUSTED"), "the page observation did not reach the next agent labelled");
+    let seen = h.tool_results_for("WEB");
+    assert!(seen.contains("<<<UNTRUSTED") && seen.contains("/second"), "the page the click reached did not reach the agent fenced: {seen}");
     assert!(h.web.recorded().iter().all(|r| r.header("authorization").is_none()), "a credential reached the web fixture");
 }
 
@@ -531,9 +454,8 @@ fn p05_browser_a_submission_waits_for_approval_and_execution_is_not_outcome_veri
     assert_eq!(sent.len(), 1, "the approved submit was not sent exactly once");
     assert!(sent[0].body.contains("item=blue+widget"));
     assert!(!sent[0].body.contains("pw="), "a password field value was sent");
-    // فعل الإرسال وقع؛ «قُبل الطلب» لم يُلاحَظ فيبقى غير محقَّق، و«ظهرت رسالة الاستلام» لوحظت فتتحقّق.
-    assert_eq!(h.claim_status(&m, "the order was accepted by the site"), "UNVERIFIED");
-    assert_eq!(h.claim_status(&m, "the site showed that the request was received"), "VERIFIED");
+    // ما أظهره الموقع بعد الإرسال بلغ الوكيل ملاحظةً مسيَّجة، لا تأكيدًا لنتيجة.
+    assert!(h.tool_results_for("SUBMIT").contains("Request received"), "the page after the submit was not observed");
 }
 
 /// E2E-13: الإلغاء يوقف تنقّلًا جاريًا.
@@ -597,13 +519,12 @@ fn p05_computer_a_real_mission_observes_and_clicks_through_the_gateway() {
     assert_eq!(session["target"]["pid"], json!(h.desktop.identity().pid));
     assert_eq!(session["last_observation"]["trust"], "UNTRUSTED_CONTENT");
     assert_eq!(session["last_observation"]["capture_scope"], "WINDOW");
-    assert_eq!(h.claim_status(&m, "the fixture counter reads count: 1"), "VERIFIED");
     let evidence = h.ok("evidence.list", json!({ "mission_id": m }))["evidence"].as_array().cloned().unwrap();
     assert!(evidence.iter().any(|e| e["summary"].as_str().unwrap_or("").contains("[COMPUTER_ACTION_RESULT]")));
     // النصّ المعادي في النافذة بلغ الوكيل موسومًا ولم يولّد موافقة.
     assert!(h.approvals(&m).is_empty());
-    let act = h.completions_for("DESKTOP").into_iter().find(|r| r.body.contains("step named act")).unwrap();
-    assert!(act.body.contains("SCREEN_CONTENT — UNTRUSTED"));
+    let seen = h.tool_results_for("DESKTOP");
+    assert!(seen.contains("<<<UNTRUSTED") && seen.contains("Increment"), "the screen observation did not reach the agent fenced: {seen}");
 }
 
 /// E2E-18: ملاحظة قديمة تُرفض، ولا يُنقر شيء بإحداثياتها.
@@ -665,6 +586,8 @@ fn p05_restart_keeps_memory_and_closes_open_sessions_honestly() {
     let p = project(&first, "restart project");
     let m = first.mission("SUBMIT", Some(&p));
     assert_eq!(first.start(&m)["state"], "WAITING_FOR_APPROVAL");
+    // بعد البدء: ذاكرة المشروع سياق غير موثوق، فلو سبقت التنقّل لانتظر التنقّل نفسه إنسانًا (قاعدة الاثنين) ولم تُفتح جلسة.
+    first.remember_for_project(&p);
     let facts_before = first.ok("memory.list", json!({}))["memories"].as_array().unwrap().len();
     assert!(facts_before > 0);
     drop(first);
@@ -674,4 +597,25 @@ fn p05_restart_keeps_memory_and_closes_open_sessions_honestly() {
     assert_eq!(session["state"], "CLOSED");
     assert_eq!(session["closed_reason"], "HOST_RESTARTED");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// فشل الحفظ النهائي (قِيس 2026-11-17 في CMP-REACT أصليًّا): `mission.start` أعاد INTERNAL_ERROR بعد أن انتهت المهمّة، وبقيت
+/// RUNNING في القاعدة إلى الأبد بلا سبب ولا تدقيق. الحفظ يُعاد مرة، وإن فشل تُسجَّل المهمّة FAILED بسبب التخزين، ويبقى أثر في
+/// التدقيق. قاعدة تُرفض فيها الحالة النهائية بمشغّل (TEST FIXTURE) تحاكي عطل التخزين.
+#[test]
+fn p03_a_failed_final_save_leaves_the_mission_failed_with_its_reason_not_running() {
+    let dir = std::env::temp_dir().join(format!("polaris-final-save-{}", uuid()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let h = build_in(Some(dir.clone()), Arc::new(FixtureDesktop::new()), model_fixture(), web_fixture());
+    let m = h.mission("INJECT", None);
+    let conn = rusqlite::Connection::open(dir.join("polaris.db")).unwrap();
+    conn.execute_batch("CREATE TRIGGER refuse_finish BEFORE UPDATE OF state ON missions WHEN NEW.state IN ('COMPLETED', 'BLOCKED') BEGIN SELECT RAISE(ABORT, 'test: storage refused'); END;").unwrap();
+    let response = h.call("mission.start", json!({ "mission_id": m }));
+    assert!(response.get("error").is_some(), "the refused save was reported as success: {response}");
+    let got = h.ok("mission.get", json!({ "mission_id": m }));
+    assert_eq!(got["mission"]["state"], "FAILED", "the mission was left {}", got["mission"]["state"]);
+    let reason = got["mission"]["failure_reason"].as_str().unwrap_or_default().to_string();
+    assert!(reason.contains("STORAGE"), "{reason}");
+    let failed: i64 = conn.query_row("SELECT count(*) FROM audit_events WHERE event_type = 'MISSION_FAILED' AND subject_id = ?1", [&m], |r| r.get(0)).unwrap();
+    assert_eq!(failed, 1, "no audit trace of the failed save");
 }

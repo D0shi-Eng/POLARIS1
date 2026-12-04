@@ -580,6 +580,19 @@ impl MissionRepository {
         })
     }
 
+    /// آخر ملاذ حين يفشل حفظ اللقطة النهائية (قِيس 2026-11-17، CMP-REACT): المهمّة لا تبقى RUNNING بلا سبب. تحديث واحد صغير
+    /// للحالة والسبب ووقت الانتهاء، وإثبات NOT_PROVEN، ولا يمسّ مهمّة نهائية. يعيد هل حُدّثت.
+    pub fn mark_failed(&self, mission_id: &str, reason: &str, at: &str) -> Result<bool, StorageError> {
+        self.db.with(|conn| {
+            let n = conn.execute(
+                "UPDATE missions SET state = 'FAILED', failure_reason = ?2, completed_at = ?3, completion_proof_status = 'NOT_PROVEN', version = version + 1 \
+                 WHERE mission_id = ?1 AND state NOT IN ('COMPLETED', 'FAILED', 'CANCELLED', 'STOPPED')",
+                params![mission_id, reason, at],
+            )?;
+            Ok(n == 1)
+        })
+    }
+
     /// عنوان العرض فقط، دون لمس الحالة أو الهدف. يُستعمل لعنوان محادثة اقترحه المخطّط.
     pub fn set_title(&self, mission_id: &str, title: &str) -> Result<bool, StorageError> {
         self.db.with(|conn| Ok(conn.execute("UPDATE missions SET title = ?2 WHERE mission_id = ?1", params![mission_id, title])? == 1))

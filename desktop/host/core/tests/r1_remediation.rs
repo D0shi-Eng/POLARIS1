@@ -14,15 +14,14 @@ use serde_json::{json, Value};
 
 use p08_support::build;
 use p08_support::support::{handler, MockServer, Recorded, Reply};
-use polaris_host_core::p03::agent::{AgentInstance, AgentRegistry, AgentRole};
+use polaris_host_core::p03::agent::{AgentInstance, AgentRole};
 use polaris_host_core::p03::claim::{Claim, ClaimStatus, ClaimType};
-use polaris_host_core::p03::clock::RuntimeClock;
 use polaris_host_core::p03::evidence::{EvidenceItem, EvidenceType, MeasurementKind, Provenance};
 use polaris_host_core::p03::graph::TaskGraph;
 use polaris_host_core::p03::message::{AgentMessage, MessageType, Recipient};
 use polaris_host_core::p03::mission::{CompletionProofStatus, MissionRequirement, MissionState, RequirementStatus};
-use polaris_host_core::p03::model_fixture::{FixtureModel, FixtureScenario, FixtureTrustedEvidence};
-use polaris_host_core::p03::runtime::{MissionRuntime, ReviewRecord};
+use polaris_host_core::p03::model_fixture::FixtureTrustedEvidence;
+use polaris_host_core::p03::runtime::ReviewRecord;
 use polaris_host_core::p03::task::{TaskNode, TaskState, TaskType};
 use polaris_host_core::p03::trust::{AuthorityClass, Taint};
 use polaris_host_core::p03::watch::session::{rebuild, ChainCheck, SessionDraft, SessionEvent, SessionKind, SessionLog, SqliteSessionLog};
@@ -145,8 +144,8 @@ fn r01_resume_through_ipc_keeps_prior_proof_records() {
 
 // ——— R-02: ادّعاء محقَّق واحد لا يُشبع متطلَّبات لا تخصّه
 
-/// ادّعاءات محقَّقة عن حالة خطوات (موضوعها نوع الخطوة) لا تقول شيئًا عن متطلَّب «الإجماليات صحيحة». قبل الإصلاح يُربط كل متطلَّب
-/// بلا `claim_ref` بأول ادّعاء محقَّق، فتصير المهمّة PROVEN.
+/// ادّعاء محقَّق عن أمر آخر (هنا: أن الردّ لا يدّعي فعلًا بلا حدث، وقد شغّل الوكيل الكود فعلًا) لا يقول شيئًا عن متطلَّب
+/// «الإجماليات صحيحة». قبل الإصلاح يُربط كل متطلَّب بلا `claim_ref` بأول ادّعاء محقَّق، فتصير المهمّة PROVEN. على الحلقة منذ المرحلة 3.
 #[test]
 fn r02_a_verified_claim_does_not_satisfy_unrelated_requirements() {
     let mut mission = s2_support::mission("produce a report with correct totals");
@@ -154,10 +153,10 @@ fn r02_a_verified_claim_does_not_satisfy_unrelated_requirements() {
         MissionRequirement::new("req-file", "outputs/report.csv exists", "p03.rule.fact", true),
         MissionRequirement::new("req-totals", "the totals in outputs/report.csv are correct", "p03.rule.fact", true),
     ];
-    let mut rt = MissionRuntime::new(mission, RuntimeClock::deterministic(), AgentRegistry::builtin())
-        .with_trusted_evidence(Arc::new(FixtureTrustedEvidence::runtime_measurement()));
-    let report = rt.run(&FixtureModel::new(FixtureScenario::MultiAgentVerified));
-    assert!(rt.claims().iter().any(|c| c.status == ClaimStatus::Verified), "precondition: the fixture produced no verified claim");
+    let mut rt = World::new().runtime_for(mission, ok).with_trusted_evidence(Arc::new(FixtureTrustedEvidence::runtime_measurement()));
+    let model = LoopModel::native().then(|_| Ok(calls(&[("run_python", json!({ "code": "print(60)" }))]))).then(|_| Ok(text("I ran the code; the total is 60.")));
+    let report = rt.run(&model);
+    assert!(rt.claims().iter().any(|c| c.status == ClaimStatus::Verified), "precondition: the run produced no verified claim: {:?}", rt.claims());
     let totals = rt.mission().requirements.iter().find(|r| r.requirement_id == "req-totals").unwrap();
     assert_ne!(totals.status, RequirementStatus::Satisfied, "an unrelated verified claim satisfied the totals requirement (claim_ref {:?})", totals.claim_ref);
     assert_ne!(report.completion_proof.status, CompletionProofStatus::Proven, "a mission was PROVEN by claims about other subjects");

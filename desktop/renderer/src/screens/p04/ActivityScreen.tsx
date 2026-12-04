@@ -22,7 +22,10 @@ import { EffectList, P04Pill } from "./P04Pill";
 type Tab = "tools" | "approvals";
 
 /** `links`: روابط الرصد من Phase-06 حين تكون متاحة. الشاشة لا تعرف عنها غير أنها عقدة تُرسم. */
-export function ActivityScreen({ client, links }: { readonly client: Phase04Client; readonly links?: ReactNode }) {
+/** DEF-36: يستأنف المهمّة المرتبطة بعد قرار موافقة (منح أو رفض)، كما تفعل مساحة المهمّة. غيابه: لا مهامّ في هذا المضيف. */
+export type ResumeMission = (missionId: string) => void;
+
+export function ActivityScreen({ client, links, resume }: { readonly client: Phase04Client; readonly links?: ReactNode; readonly resume?: ResumeMission }) {
   const translator = useTranslator();
   const [tab, setTab] = useState<Tab>("tools");
 
@@ -53,7 +56,7 @@ export function ActivityScreen({ client, links }: { readonly client: Phase04Clie
           مرجع aria-controls إلى لوحة غير مرسومة مرجع مكسور (تدقيق Phase-07). */}
       {(["tools", "approvals"] as const).map((id) => (
         <div key={id} role="tabpanel" id={`activity-panel-${id}`} aria-labelledby={`activity-tab-${id}`} hidden={tab !== id}>
-          {tab !== id ? null : id === "tools" ? <ToolActivity client={client} /> : <Approvals client={client} />}
+          {tab !== id ? null : id === "tools" ? <ToolActivity client={client} /> : <Approvals client={client} {...(resume === undefined ? {} : { resume })} />}
         </div>
       ))}
     </>
@@ -135,7 +138,7 @@ export function ToolActivity({ client, missionId }: { readonly client: Phase04Cl
   );
 }
 
-export function Approvals({ client, missionId }: { readonly client: Phase04Client; readonly missionId?: string }) {
+export function Approvals({ client, missionId, resume }: { readonly client: Phase04Client; readonly missionId?: string; readonly resume?: ResumeMission }) {
   const translator = useTranslator();
   const locale = translator.locale as LocaleCode;
   const query = useHostQuery(
@@ -144,6 +147,13 @@ export function Approvals({ client, missionId }: { readonly client: Phase04Clien
   );
   const action = useAction();
   const approvals = query.value?.approvals ?? [];
+  // DEF-36 (بقيّته 2026-11-17): القرار هنا كان يُسجَّل ولا يستأنف المهمّة، فتبقى «تنتظر موافقة». المنح والرفض كلاهما يستأنفانها:
+  // الرفض يصل الوكيل نتيجةً فيكمل بدونه (R-24)، والمنح يسمح بالفعل والبوابة تتحقّق منه.
+  async function answer(approvalId: string, boundMission: string, decision: "GRANT" | "DENY") {
+    const answered = await client.respondToApproval(approvalId, decision);
+    if (answered.ok) resume?.(boundMission);
+    return answered;
+  }
 
   return (
     <>
@@ -227,7 +237,7 @@ export function Approvals({ client, missionId }: { readonly client: Phase04Clien
                         aria-label={`${translator.t("approvals.action.grant")} ${approval.tool_id}`}
                         onClick={() =>
                           void action.run(
-                            () => client.respondToApproval(approval.approval_id, "GRANT"),
+                            () => answer(approval.approval_id, approval.mission_id, "GRANT"),
                             () => ({ phase: "DONE", messageKey: "approvals.granted" }),
                             query.reload,
                           )
@@ -241,7 +251,7 @@ export function Approvals({ client, missionId }: { readonly client: Phase04Clien
                         aria-label={`${translator.t("approvals.action.deny")} ${approval.tool_id}`}
                         onClick={() =>
                           void action.run(
-                            () => client.respondToApproval(approval.approval_id, "DENY"),
+                            () => answer(approval.approval_id, approval.mission_id, "DENY"),
                             () => ({ phase: "DONE", messageKey: "approvals.denied" }),
                             query.reload,
                           )
