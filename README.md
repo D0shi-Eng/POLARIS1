@@ -12,6 +12,12 @@ evidence it was built from.
 > Readiness figures in this repository are measured, not estimated; anything not measured is
 > marked as such.
 
+<p align="center">
+  <img src="docs/public/images/polaris-home-ar.jpg" alt="POLARIS home screen in Arabic: new task, build and create cards, and the task composer" width="49%">
+  <img src="docs/public/images/polaris-conversation-ar.jpg" alt="An Arabic conversation: POLARIS ran Python in its sandbox and answered with the sum 5050 and the average 50.5" width="49%">
+</p>
+<p align="center"><sub>The installed build (Windows 11, model <code>gpt-5.6-luna</code> through Codex CLI), captured 2026-12-04.</sub></p>
+
 ---
 
 ## Contents
