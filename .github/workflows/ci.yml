@@ -27,6 +27,11 @@ jobs:
     # فحص نصّي لا يتعلّق بنظام التشغيل؛ يعمل على Linux حيث يدعم gitleaks-action كل المنصّات المعلنة.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # gitleaks-action يقرأ قائمة إيداعات طلب الدمج عبر الـ API؛ بلا هذه القراءة يفشل بـ «Resource not accessible
+    # by integration» (قِيس على طلب الدمج #1). قراءة فقط، ولهذه الوظيفة وحدها.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
