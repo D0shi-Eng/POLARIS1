@@ -2,21 +2,20 @@
 
 **English** · [العربية](README.ar.md)
 
-POLARIS is a local-first agentic desktop environment for Windows. AI agents do real work on
-your machine — plan a mission, write and run code in a sandbox, drive a real browser, call your
-services, and deliver verified documents, spreadsheets, decks and sites — while every action
-passes one policy gateway, anything risky waits for your approval, and every result carries the
-evidence it was built from.
+I'm building POLARIS as a local-first agentic desktop environment for Windows. You describe the
+work, and AI agents do it on your own machine: they plan, write and run code in a sandbox, drive a
+real browser, call the services you connect, and hand back documents, spreadsheets, decks and
+sites that have been checked. Every action goes through one policy gateway, anything risky waits
+for your approval, and every result carries the evidence it was built from.
 
-> **Status: pre-release, private.** Windows 11 only. The executable is not code-signed.
-> Readiness figures in this repository are measured, not estimated; anything not measured is
-> marked as such.
+> **Status: pre-release, private.** Windows 11 only, and the executable is not code-signed yet.
+> Every figure in this repository was measured; anything I have not measured is marked as such.
 
 <p align="center">
   <img src="docs/public/images/polaris-home-ar.jpg" alt="POLARIS home screen in Arabic: new task, build and create cards, and the task composer" width="49%">
   <img src="docs/public/images/polaris-conversation-ar.jpg" alt="An Arabic conversation: POLARIS ran Python in its sandbox and answered with the sum 5050 and the average 50.5" width="49%">
 </p>
-<p align="center"><sub>The installed build (Windows 11, model <code>gpt-5.6-luna</code> through Codex CLI), captured 2026-12-04.</sub></p>
+<p align="center"><sub>The installed build on Windows 11, model <code>gpt-5.6-luna</code> through Codex CLI, 2026-12-04.</sub></p>
 
 ---
 
@@ -42,51 +41,51 @@ evidence it was built from.
 
 | Area | What it does |
 |---|---|
-| Missions | A request becomes a mission run by one agent loop: a plan the agent keeps (`update_plan`), a contract of deliverables, a budget, and a final proof |
-| Long missions | An open plan step blocks the final reply; the turn cap starts at 60 and grows with measured progress up to 240 |
-| Models | Local (llama.cpp server, Ollama, LM Studio, any OpenAI-compatible loopback server), remote with your own key (OpenAI, Anthropic, Google, Groq, OpenRouter, xAI…), and the Codex / Claude CLIs with their own sign-in |
-| Routing | Manual model, project or user default, or capability match; a reasoning-effort control for every provider |
-| Agents | A coordinator plus 300 specialist agents in 20 domains, each with its own method, checks, tools and budget |
-| Skills | 87 instruction skills (content, data, design, media, programming, automation…) routed into the prompt when a request needs them |
-| Execution | Windows PowerShell, Python and Node.js (npm, Vite 8 builds) in an AppContainer + Job Object sandbox; npm keeps its cache and project inside the mission workspace and install scripts do not run; network off unless approved |
-| Browser | A real headless Chromium (Microsoft Edge) with JavaScript; every request is checked by the host's navigation policy |
-| Files | Word, Excel (with charts), PowerPoint, PDF (Arabic included), HTML, Markdown, CSV — each re-opened and verified after writing |
-| Connectors | 208-entry add-ons catalog; 44 built-in read-only REST presets (GitHub, Gmail, Google Calendar and Drive, Outlook, Stripe, Airtable, HubSpot, Cloudflare, CoinGecko…), generic REST, OpenAPI import, remote MCP servers |
-| Memory | Project, user and agent memory with BM25 + Arabic/English stemming + reciprocal-rank fusion, optional semantic vectors, approval before anything is stored |
-| Automation | Scheduled missions (never pre-approved) and desktop control of windows you grant |
-| Languages | Arabic and English; every message line, paragraph, list item and table cell takes the direction of its own language |
+| Missions | Each request becomes a mission run by one agent loop: a plan the agent keeps up to date (`update_plan`), a contract of deliverables, a budget, and a completion proof at the end |
+| Long missions | An open plan step blocks the final reply. The turn cap starts at 60 and grows with measured progress, up to 240 |
+| Models | Local (llama.cpp server, Ollama, LM Studio, any OpenAI-compatible server on loopback), remote with your own key (OpenAI, Anthropic, Google, Groq, OpenRouter, xAI and others), and the Codex and Claude CLIs with their own sign-in |
+| Routing | A model you pick, the project or user default, or a capability match, with a reasoning-effort control for every provider |
+| Agents | A coordinator and 300 specialists across 20 domains, each with its own method, checks, tools and budget |
+| Skills | 87 instruction skills (content, data, design, media, programming, automation and more) that enter the prompt when a request needs them |
+| Execution | Windows PowerShell, Python and Node.js (npm, Vite 8 builds) inside an AppContainer and a Job Object. npm keeps its cache and project inside the mission workspace and install scripts do not run. No network unless you approve it |
+| Browser | A real headless Chromium (Microsoft Edge) with JavaScript; the host's navigation policy checks every request |
+| Files | Word, Excel (with charts), PowerPoint, PDF (Arabic included), HTML, Markdown and CSV, each reopened and verified after it is written |
+| Connectors | An add-ons catalog of 208 entries; 44 built-in read-only REST presets (GitHub, Gmail, Google Calendar and Drive, Outlook, Stripe, Airtable, HubSpot, Cloudflare, CoinGecko and more); generic REST, OpenAPI import and remote MCP servers |
+| Memory | Mission, project and user memory searched with BM25, Arabic and English stemming and reciprocal-rank fusion, plus optional semantic vectors. Nothing an agent proposes is kept without your approval |
+| Automation | Scheduled missions (never pre-approved) and desktop control of the windows you grant |
+| Languages | Arabic and English. Every message line, paragraph, list item and table cell follows the direction of its own language |
 
 ## Requirements
 
 | Item | Version |
 |---|---|
-| OS | Windows 11 x64 (Windows 10 22H2 may work; not tested) |
-| WebView2 Runtime | Evergreen (installed with Windows 11) |
-| Rust toolchain | 1.89 or newer (MSVC target `x86_64-pc-windows-msvc`) |
-| Visual Studio Build Tools | 2022, "Desktop development with C++" |
-| Node.js | 22 LTS or newer (24 tested and used in CI); missions can use it when it is installed |
-| Python | 3.11+ on PATH, for the code-execution sandbox (optional; POLARIS keeps its own copy) |
+| OS | Windows 11 x64 (Windows 10 22H2 may work; I have not tested it) |
+| WebView2 Runtime | Evergreen (ships with Windows 11) |
+| Rust toolchain | 1.89 or newer, MSVC target `x86_64-pc-windows-msvc` |
+| Visual Studio Build Tools | 2022 with "Desktop development with C++" |
+| Node.js | 22 LTS or newer (24 is what I test with and what CI uses); missions can use it too when it is installed |
+| Python | 3.11 or newer on PATH for the code sandbox (optional; POLARIS keeps its own copy) |
 | Microsoft Edge | Any current version, for the real-browser tool |
-| A model | At least one: a local OpenAI-compatible server (e.g. `llama-server` on `127.0.0.1:8080`), Ollama, LM Studio, a remote API key, or the Codex / Claude CLI |
-| Hardware | 16 GB RAM minimum; a GPU with 12 GB+ VRAM for comfortable local models |
+| A model | At least one: a local OpenAI-compatible server (for example `llama-server` on `127.0.0.1:8080`), Ollama, LM Studio, a remote API key, or the Codex or Claude CLI |
+| Hardware | 16 GB of RAM at minimum; a GPU with 12 GB of VRAM or more if you want comfortable local models |
 
 ## Libraries and runtimes
 
-**Host (Rust, `desktop/host`)** — workspace of six crates: `core` (all domain logic, no UI),
-`app` (the thin Tauri shell), `providers` (model adapters), `win` (Windows sandbox and desktop
-APIs), `maint` and `harness` (maintenance and measurement).
+**Host (Rust, `desktop/host`):** a workspace of six crates. `core` holds all domain logic and no
+UI, `app` is the thin Tauri shell, `providers` holds the model adapters, `win` holds the Windows
+sandbox and desktop APIs, and `maint` and `harness` cover maintenance and measurement.
 
 | Library | Use |
 |---|---|
 | `tauri` 2 | Desktop shell, IPC, custom protocol |
 | `rusqlite` 0.42 (`bundled`) | The single local database (missions, memory, audit, connectors) |
 | `serde`, `serde_json` | Contracts and IPC payloads |
-| `boon` 0.6 | JSON-Schema validation of every IPC message against the contracts |
+| `boon` 0.6 | JSON Schema validation of every IPC message against the contracts |
 | `sha2` 0.10 | Content digests and the hash-chained audit log |
 | `ed25519-dalek` 3 | Update-manifest signature verification |
 | `url` 2.5 | Web address parsing for the navigation policy |
-| `miniz_oxide` 0.8 | OOXML (docx/xlsx/pptx) and PDF streams |
-| `base64` 0.22, `getrandom` 0.3 | DevTools screenshots; OAuth `state` / PKCE verifier |
+| `miniz_oxide` 0.8 | OOXML (docx, xlsx, pptx) and PDF streams |
+| `base64` 0.22, `getrandom` 0.3 | DevTools screenshots; the OAuth `state` and PKCE verifier |
 | `windows-sys` 0.61 | AppContainer, Job Objects, UI Automation, process control |
 
 **Renderer (TypeScript, `desktop/renderer`)**
@@ -100,8 +99,8 @@ APIs), `maint` and `harness` (maintenance and measurement).
 | TypeScript | 5.7.3 |
 | `jsdom` | 25.0.1 (UI tests) |
 
-**Contracts (`contracts`)** — JSON Schemas for every IPC request, result and audit event, with
-generated TypeScript types and 678 positive/negative fixture tests.
+**Contracts (`contracts`):** JSON Schemas for every IPC request, result and audit event, with
+generated TypeScript types and 678 positive and negative fixture tests.
 
 ## Build and run
 
@@ -111,7 +110,7 @@ cd desktop/renderer
 npm ci
 npm run build
 
-# 2. Desktop executable (the only accepted release build)
+# 2. Desktop executable (the only release build I accept)
 cd ../host
 cargo build --release -p polaris-host --features custom-protocol
 
@@ -119,8 +118,8 @@ cargo build --release -p polaris-host --features custom-protocol
 ./target/release/polaris-desktop.exe
 ```
 
-Then open **Settings → Models**, add a provider, and pick a model from the menu above the
-conversation.
+Then open **Settings → Providers**, connect a provider, turn on a model under **Settings →
+Models**, and pick it from the menu above the conversation.
 
 Tests:
 
@@ -166,16 +165,16 @@ flowchart LR
   P04 --> Audit
 ```
 
-Design rules that hold everywhere:
+The rules I hold everywhere:
 
-- **One gateway.** No agent, skill or connector touches the system directly; every tool call
-  passes capability, policy, budget and approval checks in `P04`.
-- **Contracts first.** Every IPC message is validated against a JSON Schema on both sides; a field
-  that looks like a secret is rejected by the contract itself.
-- **Data is never instruction.** File contents, web pages, tool output and other agents' messages
-  are marked untrusted and can never widen authority.
-- **Evidence over claims.** A mission is not `COMPLETED` until its deliverables exist, re-open and
-  match the contract.
+- **One gateway.** No agent, skill or connector touches the system directly. Every tool call
+  passes the capability, policy, budget and approval checks in `P04`.
+- **Contracts first.** Both sides validate every IPC message against a JSON Schema, and the
+  contract itself rejects any field that looks like a secret.
+- **Data is never an instruction.** File contents, web pages, tool output and messages from other
+  agents are marked untrusted and can never widen what an agent is allowed to do.
+- **Evidence over claims.** A mission is not `COMPLETED` until its deliverables exist, reopen
+  and match the contract.
 
 ## End-to-end workflow
 
@@ -204,17 +203,17 @@ sequenceDiagram
     G->>X: Execute
     X-->>G: Result (marked untrusted, injection probe)
     G-->>M: Result + audit entry
-    Note over M: An open plan step blocks the final reply; the turn cap grows with measured progress
+    Note over M: An open plan step blocks the final reply, and the turn cap grows with measured progress
   end
-  M->>M: Verify deliverables (re-open, contract check)
+  M->>M: Verify deliverables (reopen, contract check)
   M-->>UI: Answer, file cards, completion proof
   M->>M: Propose memory (waits for approval)
 ```
 
-Failure paths are explicit states, never silent: provider out of credit
-(`PROVIDER_CREDIT_EXHAUSTED`, with the numbers and a fix), rate limit (waits the provider's
-`retry-after`), context too large (halves the output cap and retries), repeated denials,
-tampered inputs, incomplete deliverables.
+Failures are explicit states, never silent: a provider out of credit
+(`PROVIDER_CREDIT_EXHAUSTED`, with the numbers and a fix), a rate limit (it waits for the
+provider's `retry-after`), a context that is too large (the output cap is halved and the call
+retried), repeated denials, tampered inputs and incomplete deliverables.
 
 ## Agents
 
@@ -232,76 +231,88 @@ flowchart TB
   Dir[(Agent directory<br/>300 specialists · 20 domains)] -.definitions.-> Pick
 ```
 
-- **Roles** (planner, builder, reviewer) describe position in the workflow; **specialists** add
-  domain method and checks. Neither grants authority: tools come from the agent's own list, and
-  every call still passes the gateway.
-- Each specialist has a frozen definition: tool list drawn from its domain profile, turn and
-  tool-call budget, a private memory namespace, and a report contract (`Summary` + one section
-  per check) graded before the coordinator accepts it.
-- The model never picks its own identity: it proposes an id from a shortlist the runtime built,
+- **Roles** (planner, builder, reviewer) describe where an agent sits in the workflow;
+  **specialists** add a domain's method and checks. Neither grants authority: tools come from the
+  agent's own list, and every call still passes the gateway.
+- Every specialist has a frozen definition: a tool list drawn from its domain profile, a turn and
+  tool-call budget, a private memory namespace, and a report contract (`Summary` plus one section
+  per check) that is graded before the coordinator accepts it.
+- The model never chooses its own identity. It proposes an id from a shortlist the runtime built,
   and the runtime validates it.
 
 ## Memory
 
 ```mermaid
 flowchart LR
-  Turn[Finished turn] --> Prop[Memory proposal<br/>bounded text]
-  Prop -->|user approves| Store[(SQLite memory<br/>scope: project · user · agent)]
+  Turn[Finished turn] --> Prop[Agent proposes a memory<br/>bounded text]
+  Prop -->|you approve| Store[(SQLite memory<br/>scope: mission · project · user)]
   Prop -->|denied| Drop[Discarded]
   Q[New request] --> Lex[BM25 + Arabic/English stemming]
   Q --> Sem[Optional semantic vectors<br/>local embedding server]
   Lex & Sem --> RRF[Reciprocal-rank fusion]
   Store --> Lex & Sem
-  RRF --> Ctx[Top memories → prompt<br/>marked as unverified model text]
+  RRF --> Ctx[Top memories → prompt<br/>marked as unverified]
 ```
 
-- Nothing is stored without approval, and stored notes are labelled *unverified*, never treated as
-  truth.
-- Each context (project, user, agent) only retrieves its own scope; nothing leaks across projects.
-- Measured on the held-out set: precision 0.511 → 0.794, recall 0.750 → 0.833, zero cross-scope
-  leaks.
+- Whatever an agent proposes is saved only after you approve it, and it stays labelled
+  *unverified*: it is never treated as fact. Raw reasoning, secret-looking text and whole pages are
+  refused before you are even asked. The runtime also keeps its own working notes for each
+  mission, labelled as system-generated.
+- Each context retrieves its own scope only; nothing leaks from one project to another.
+- On the held-out set: precision went from 0.511 to 0.794, recall from 0.750 to 0.833, with zero
+  cross-scope leaks.
 
 ## Tools, skills and connectors
 
 - **Tools** are registered descriptors with declared effects (`READ_LOCAL`, `NETWORK_EGRESS`,
-  `PROCESS_EXECUTION`…), a risk class and an input schema. Commands are classified
+  `PROCESS_EXECUTION` and so on), a risk class and an input schema. Commands are classified
   (network, package install, system configuration, elevation) before they run.
 - **Skills** are instruction packs. A skill's method and checks enter the prompt when routing
-  matches the request; disabling a skill removes it from routing. One file
+  matches the request, and turning a skill off takes it out of routing. One file
   (`desktop/renderer/src/p04/skill-library.json`) feeds both the gallery and the host.
-- **Connectors** run through one gateway: rate limits, response-size caps, secrets in the
+- **Connectors** all run through one gateway: rate limits, response-size caps, secrets kept in the
   Windows Credential Manager (never in the database or the UI), and read-only operations for the
-  built-in presets. MCP server output is always untrusted and every remote call needs approval.
+  built-in presets. MCP server output is always untrusted, and every remote call needs approval.
 
 ## Security model
 
 | Threat | Control |
 |---|---|
-| Prompt injection from files, pages or tools | Content marked untrusted; cannot grant tools or approvals; instructions only from the user |
-| Reading outside the workspace | Path broker refuses; Windows junctions escaping the root are refused |
-| Destructive or external actions | Approval required; repeated denials stop the mission |
-| Code execution | AppContainer + Job Object; network denied without a capability; a launch with invalid input is refused before any process exists |
-| Secrets | Credential Manager only; contracts reject secret-shaped fields; logs redact keys |
-| Exfiltration by browser | Every request passes the navigation policy; private and loopback ranges blocked by default |
-| Tampering | Protected inputs hashed; a changed file rejects the result; audit log is hash-chained |
-| Supply chain | Pinned dependencies and SHA-pinned CI actions; `cargo audit`, `npm audit`, gitleaks and a repository secret scan run in CI on every push |
+| Prompt injection from files, pages or tools | Content is marked untrusted and cannot grant tools or approvals; instructions come from the user only |
+| Reading outside the workspace | The path broker refuses, including Windows junctions that escape the root |
+| Destructive or external actions | Approval is required, and repeated denials stop the mission |
+| Code execution | AppContainer and a Job Object; no network without a capability; a launch with invalid input is refused before any process exists |
+| Secrets | Credential Manager only; the contracts reject secret-shaped fields; logs redact keys |
+| Exfiltration through the browser | Every request passes the navigation policy; private and loopback ranges are blocked by default |
+| Tampering | Protected inputs are hashed, a changed file rejects the result, and the audit log is hash-chained |
+| Supply chain | Pinned dependencies and CI actions pinned by commit SHA; `cargo audit`, `npm audit`, gitleaks and a repository secret scan run in CI on every push |
 
 ## Testing
 
-| Suite | Result (2026-12-04, Windows 11 and CI `windows-latest`) |
+| Suite | Result (2026-12-04, Windows 11 and CI on `windows-latest`) |
 |---|---|
 | `cargo test --workspace` | 1523 passed · 0 failed · 22 ignored (real-model, embedding-server and public-network measurements) |
 | Renderer (`npm test`) | 259 passed · 0 failed |
 | Contracts (`npm run verify`) | 678 passed · 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | `cargo audit` / `npm audit` | 0 vulnerabilities (8 upstream advisories documented) |
-| Native harness, real model (`codex-cli:gpt-5.6-luna`) | 7/7 missions; cancel, schedule, restart: 29 checks, 0 failed |
+| Native harness, real model (`codex-cli:gpt-5.6-luna`) | 7/7 missions; cancel, schedule and restart: 29 checks, 0 failed |
 
-CI (`.github/workflows/ci.yml`, Windows) runs all of the above on every push and pull request to `main` and `develop`, together with the release build, `cargo audit`, `npm audit`, gitleaks and the repository secret scan. The 22 ignored tests need a real model, a local embedding server, a public MCP server or saved private runs; each names its requirement in its `#[ignore]` reason. Secret-scan triage: `docs/security/SECRET-SCAN-TRIAGE.md`; dependency advisories: `docs/security/DEPENDENCY-ADVISORIES.md`.
+CI (`.github/workflows/ci.yml`, on Windows) runs all of the above on every push and pull request
+to `main` and `develop`, together with the release build, `cargo audit`, `npm audit`, gitleaks
+and the repository secret scan. The 22 ignored tests need a real model, a local embedding server,
+a public MCP server or saved private runs, and each one names its requirement in its `#[ignore]`
+reason. Secret-scan triage is in `docs/security/SECRET-SCAN-TRIAGE.md` and the dependency
+advisories are in `docs/security/DEPENDENCY-ADVISORIES.md`.
 
 ### Records kept outside this repository
 
-Measurement evidence (`evidence/`) and internal working records (`docs/remediation/`, `docs/plan/`, `docs/quality/`, `docs/phases/`) are not published: they hold machine paths and raw native runs. Some ADRs and code comments cite them as provenance. Nothing in the build, the tests or CI reads them: a fresh clone of this repository builds and passes every suite listed above. To reproduce a measurement, run its test or the native harness (`polaris-p08-native --out <dir>`); results are written as `*.local.json`, which stay local.
+I don't publish measurement evidence (`evidence/`) or my internal working records
+(`docs/remediation/`, `docs/plan/`, `docs/quality/`, `docs/phases/`): they hold machine paths and
+raw native runs. Some ADRs and code comments cite them as provenance. Nothing in the build, the
+tests or CI reads them, and a fresh clone of this repository builds and passes every suite above.
+To reproduce a measurement, run its test or the native harness (`polaris-p08-native --out <dir>`);
+the results are written as `*.local.json` and stay local.
 
 ## Repository layout
 
@@ -309,7 +320,7 @@ Measurement evidence (`evidence/`) and internal working records (`docs/remediati
 contracts/          JSON Schemas, generated types, fixtures and contract tests
 desktop/host/       Rust workspace: core, app, providers, win, maint, harness
 desktop/renderer/   React UI, localization (ar/en), UI tests
-tools/              Catalog, provider and CSS generators; pre-release secret scan and notices (`tools/repo-checks`)
+tools/              Catalog, provider and CSS generators; pre-release secret scan and notices (tools/repo-checks)
 docs/               ADRs, architecture, public guides (ar/en), security (threat model, secret-scan triage, advisories)
 .github/workflows/  CI on Windows
 ```
