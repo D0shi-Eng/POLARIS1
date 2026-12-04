@@ -42,18 +42,19 @@ evidence it was built from.
 
 | Area | What it does |
 |---|---|
-| Missions | A request becomes a mission: a task graph, a contract of deliverables, a budget, and a final proof |
+| Missions | A request becomes a mission run by one agent loop: a plan the agent keeps (`update_plan`), a contract of deliverables, a budget, and a final proof |
+| Long missions | An open plan step blocks the final reply; the turn cap starts at 60 and grows with measured progress up to 240 |
 | Models | Local (llama.cpp server, Ollama, LM Studio, any OpenAI-compatible loopback server), remote with your own key (OpenAI, Anthropic, Google, Groq, OpenRouter, xAI…), and the Codex / Claude CLIs with their own sign-in |
 | Routing | Manual model, project or user default, or capability match; a reasoning-effort control for every provider |
 | Agents | A coordinator plus 300 specialist agents in 20 domains, each with its own method, checks, tools and budget |
 | Skills | 87 instruction skills (content, data, design, media, programming, automation…) routed into the prompt when a request needs them |
-| Execution | Windows PowerShell and Python in an AppContainer + Job Object sandbox; network off unless approved |
+| Execution | Windows PowerShell, Python and Node.js (npm, Vite 8 builds) in an AppContainer + Job Object sandbox; npm keeps its cache and project inside the mission workspace and install scripts do not run; network off unless approved |
 | Browser | A real headless Chromium (Microsoft Edge) with JavaScript; every request is checked by the host's navigation policy |
 | Files | Word, Excel (with charts), PowerPoint, PDF (Arabic included), HTML, Markdown, CSV — each re-opened and verified after writing |
 | Connectors | 208-entry add-ons catalog; 44 built-in read-only REST presets (GitHub, Gmail, Google Calendar and Drive, Outlook, Stripe, Airtable, HubSpot, Cloudflare, CoinGecko…), generic REST, OpenAPI import, remote MCP servers |
 | Memory | Project, user and agent memory with BM25 + Arabic/English stemming + reciprocal-rank fusion, optional semantic vectors, approval before anything is stored |
 | Automation | Scheduled missions (never pre-approved) and desktop control of windows you grant |
-| Languages | Arabic and English, right-to-left and left-to-right throughout |
+| Languages | Arabic and English; every message line, paragraph, list item and table cell takes the direction of its own language |
 
 ## Requirements
 
@@ -63,8 +64,8 @@ evidence it was built from.
 | WebView2 Runtime | Evergreen (installed with Windows 11) |
 | Rust toolchain | 1.89 or newer (MSVC target `x86_64-pc-windows-msvc`) |
 | Visual Studio Build Tools | 2022, "Desktop development with C++" |
-| Node.js | 22 LTS or newer (24 tested) |
-| Python | 3.11+ on PATH, for the code-execution sandbox (optional) |
+| Node.js | 22 LTS or newer (24 tested and used in CI); missions can use it when it is installed |
+| Python | 3.11+ on PATH, for the code-execution sandbox (optional; POLARIS keeps its own copy) |
 | Microsoft Edge | Any current version, for the real-browser tool |
 | A model | At least one: a local OpenAI-compatible server (e.g. `llama-server` on `127.0.0.1:8080`), Ollama, LM Studio, a remote API key, or the Codex / Claude CLI |
 | Hardware | 16 GB RAM minimum; a GPU with 12 GB+ VRAM for comfortable local models |
@@ -82,7 +83,7 @@ APIs), `maint` and `harness` (maintenance and measurement).
 | `serde`, `serde_json` | Contracts and IPC payloads |
 | `boon` 0.6 | JSON-Schema validation of every IPC message against the contracts |
 | `sha2` 0.10 | Content digests and the hash-chained audit log |
-| `ed25519-dalek` 2 | Update-manifest signature verification |
+| `ed25519-dalek` 3 | Update-manifest signature verification |
 | `url` 2.5 | Web address parsing for the navigation policy |
 | `miniz_oxide` 0.8 | OOXML (docx/xlsx/pptx) and PDF streams |
 | `base64` 0.22, `getrandom` 0.3 | DevTools screenshots; OAuth `state` / PKCE verifier |
@@ -140,7 +141,7 @@ flowchart LR
   subgraph Host["Host · Rust (core)"]
     IPC[IPC gateway<br/>schema-validated envelopes]
     P02[P02 Models<br/>providers · routing · invocation]
-    P03[P03 Missions<br/>planner · coordinator · agents]
+    P03[P03 Missions<br/>agent loop · plan · specialists]
     P04[P04 Tool gateway<br/>capabilities · policy · approvals]
     P05[P05 Memory · web · desktop]
     P06[P06 Connectors<br/>REST · OpenAPI · MCP]
@@ -192,20 +193,18 @@ sequenceDiagram
   UI->>M: mission.create → mission.start
   M->>M: Contract: deliverables, budget, risk
   M->>R: Route (manual / default / capability)
-  R->>L: Plan prompt
-  L-->>M: Task graph (nodes + specialist hints)
-  loop Each node
-    M->>M: Choose specialist / skill → method + checks into prompt
-    M->>L: Act
-    L-->>M: Tool call
+  loop Agent loop: one conversation, written to the session log
+    M->>L: Instructions + memory + matched skills + offered tools
+    L-->>M: Tool calls (update_plan, delegate_task, run_python, write_file…) or a final reply
     M->>G: Invoke (capability, policy, budget)
     alt Risky or external effect
       G-->>UI: Approval request
       U-->>G: Approve / deny
     end
     G->>X: Execute
-    X-->>G: Result (marked untrusted)
+    X-->>G: Result (marked untrusted, injection probe)
     G-->>M: Result + audit entry
+    Note over M: An open plan step blocks the final reply; the turn cap grows with measured progress
   end
   M->>M: Verify deliverables (re-open, contract check)
   M-->>UI: Answer, file cards, completion proof
@@ -223,7 +222,7 @@ tampered inputs, incomplete deliverables.
 flowchart TB
   Req[Request] --> Coord[Coordinator]
   Coord -->|implicit route| Direct[Small task: done directly]
-  Coord -->|delegate| Pick{Specialist selection<br/>keywords + planner hint<br/>shortlist of 8}
+  Coord -->|delegate_task| Pick{Specialist selection<br/>request keywords<br/>shortlist of 8}
   Pick --> S1[Specialist agent<br/>method · checks · tool list · budget]
   Pick --> S2[Reviewer]
   S1 -->|report.md + evidence| Coord
@@ -281,11 +280,11 @@ flowchart LR
 | Prompt injection from files, pages or tools | Content marked untrusted; cannot grant tools or approvals; instructions only from the user |
 | Reading outside the workspace | Path broker refuses; Windows junctions escaping the root are refused |
 | Destructive or external actions | Approval required; repeated denials stop the mission |
-| Code execution | AppContainer + Job Object; network denied without a capability |
+| Code execution | AppContainer + Job Object; network denied without a capability; a launch with invalid input is refused before any process exists |
 | Secrets | Credential Manager only; contracts reject secret-shaped fields; logs redact keys |
 | Exfiltration by browser | Every request passes the navigation policy; private and loopback ranges blocked by default |
 | Tampering | Protected inputs hashed; a changed file rejects the result; audit log is hash-chained |
-| Supply chain | Pinned dependencies; `cargo audit` and `npm audit` clean at release |
+| Supply chain | Pinned dependencies and SHA-pinned CI actions; `cargo audit`, `npm audit`, gitleaks and a repository secret scan run in CI on every push |
 
 ## Testing
 
@@ -311,7 +310,8 @@ contracts/          JSON Schemas, generated types, fixtures and contract tests
 desktop/host/       Rust workspace: core, app, providers, win, maint, harness
 desktop/renderer/   React UI, localization (ar/en), UI tests
 tools/              Catalog, provider and CSS generators; pre-release secret scan and notices (`tools/repo-checks`)
-docs/               ADRs, architecture, public guides (ar/en)
+docs/               ADRs, architecture, public guides (ar/en), security (threat model, secret-scan triage, advisories)
+.github/workflows/  CI on Windows
 ```
 
 ## License
