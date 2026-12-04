@@ -184,6 +184,30 @@ if (process.env.POLARIS_EXECUTION === '1' && process.platform === 'win32') {
     throw refusal(file);
   };
 }
+
+// npm project confinement. npm takes as its project the nearest folder above the current one that holds package.json or
+// node_modules, even outside the workspace (measured 2026-12-04: a stray package.json in the user's TEMP became the prefix).
+// Inside a POLARIS run the search stops at the workspace root, and the result is passed as an explicit --prefix. An explicit
+// --prefix or a global operation is left alone. This chooses the right project; it is not the security boundary: the
+// AppContainer kernel policy refuses every write outside the workspace whatever prefix npm uses.
+if (process.env.POLARIS_EXECUTION === '1' && process.env.POLARIS_WORKSPACE) {
+  const cli = String(process.argv[1] || '');
+  const args = process.argv.slice(2);
+  const explicit = args.some((a) => a === '--prefix' || a.startsWith('--prefix=') || a === '-g' || a === '--global' || a.startsWith('--location'));
+  if (/[\\/]npm[\\/]bin[\\/]np[mx]-cli\.js$/i.test(cli) && !explicit) {
+    const key = (p) => path.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
+    const root = key(process.env.POLARIS_WORKSPACE);
+    const start = path.resolve(process.cwd());
+    if (key(start) === root || key(start).startsWith(root + path.sep)) {
+      let project = start;
+      for (let dir = start; ; dir = path.dirname(dir)) {
+        if (fs.existsSync(path.join(dir, 'package.json')) || fs.existsSync(path.join(dir, 'node_modules'))) { project = dir; break; }
+        if (key(dir) === root || path.dirname(dir) === dir) break;
+      }
+      process.argv.splice(2, 0, '--prefix', project);
+    }
+  }
+}
 "#;
 
 /// يكتب طبقة توافق Node في نسخة Node إن غابت أو اختلفت.
@@ -433,6 +457,58 @@ fn copy_tree_skipping(from: &Path, to: &Path, files: &mut usize, bytes: &mut u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// يشغّل `npm-cli.js` مزيّفًا (يطبع وسائطه) تحت طبقة التوافق، من مجلد عمل معيّن، ويعيد الوسائط التي وصلته.
+    /// Node مطلب بناء للمشروع (العارض)، فغيابه فشل صريح لا تخطٍّ صامت (مراجعة Codex 2026-12-04).
+    fn npm_arguments_under_the_layer(base: &Path, workspace: &Path, cwd: &Path, args: &[&str], inside_a_run: bool) -> Vec<String> {
+        let node = std::process::Command::new("node").arg("--version").output();
+        assert!(node.is_ok_and(|o| o.status.success()), "Node.js is required to build POLARIS and to run this test; install it and put node on PATH");
+        let compat = base.join(NODE_COMPAT_FILE);
+        fs::write(&compat, NODE_COMPAT_JS).unwrap();
+        let cli = base.join("node").join("node_modules").join("npm").join("bin");
+        fs::create_dir_all(&cli).unwrap();
+        fs::write(cli.join("npm-cli.js"), "console.log(JSON.stringify(process.argv.slice(2)));").unwrap();
+        let mut command = std::process::Command::new("node");
+        command.arg("--require").arg(&compat).arg(cli.join("npm-cli.js")).args(args).current_dir(cwd);
+        command.env_remove("POLARIS_EXECUTION").env("POLARIS_WORKSPACE", workspace);
+        if inside_a_run {
+            command.env("POLARIS_EXECUTION", "1");
+        }
+        let out = command.output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+
+    /// قِيس أصليًّا 2026-12-04 (P08-SBX-NPM-PREFIX-CONFINED: FAIL): `npm prefix` من مجلد بلا مشروع داخل المساحة أعاد
+    /// `%TEMP%` المستخدم، لأن npm يتّخذ مشروعًا أقرب مجلد أعلى فيه package.json أو node_modules ولو خارج المساحة. داخل
+    /// تشغيل POLARIS يقف البحث عند جذر المساحة؛ خارجها، أو مع `--prefix`/`-g` صريحين، لا يتغيّر شيء.
+    #[test]
+    fn npm_inside_a_run_takes_its_project_from_the_workspace_never_from_a_folder_above_it() {
+        let base = crate::test_scratch::root().join(format!("npm-prefix-{}", crate::ids::new_uuid_v4()));
+        let workspace = base.join("ws");
+        let noproject = workspace.join("work").join("noproject");
+        let project = workspace.join("work").join("proj");
+        fs::create_dir_all(&noproject).unwrap();
+        fs::create_dir_all(project.join("src")).unwrap();
+        fs::write(base.join("package.json"), "{}").unwrap();
+        fs::write(project.join("package.json"), "{}").unwrap();
+        let same = |a: &str, b: &Path| a.replace('/', "\\").trim_end_matches('\\').eq_ignore_ascii_case(b.to_string_lossy().replace('/', "\\").trim_end_matches('\\'));
+
+        let args = npm_arguments_under_the_layer(&base, &workspace, &noproject, &["prefix"], true);
+        assert_eq!(args.len(), 3, "{args:?}");
+        assert!(args[0] == "--prefix" && same(&args[1], &noproject) && args[2] == "prefix", "a folder without a project is its own prefix: {args:?}");
+
+        let args = npm_arguments_under_the_layer(&base, &workspace, &project.join("src"), &["run", "build"], true);
+        assert!(args[0] == "--prefix" && same(&args[1], &project) && args[2..] == ["run", "build"], "the nearest project inside the workspace is kept: {args:?}");
+
+        for explicit in [&["-g", "ls"][..], &["--prefix=C:\\elsewhere", "ls"][..], &["--prefix", "C:\\elsewhere", "ls"][..]] {
+            let args = npm_arguments_under_the_layer(&base, &workspace, &noproject, explicit, true);
+            assert_eq!(args, explicit, "an explicit choice is left alone");
+        }
+        let args = npm_arguments_under_the_layer(&base, &workspace, &noproject, &["prefix"], false);
+        assert_eq!(args, ["prefix"], "outside a POLARIS run npm is untouched");
+        let _ = fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn a_runtime_is_copied_once_skipping_caches_and_links() {

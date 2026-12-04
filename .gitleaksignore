@@ -1,0 +1,28 @@
+# بصمات نتائج gitleaks في الإيداع الأول لـ POLARIS1 (c739338)، فُرزت واحدة واحدة: قيم اختبار مصطنعة
+# ومفاتيح ترجمة وأسماء قواعد، لا أسرار. التفاصيل: docs/security/SECRET-SCAN-TRIAGE.md
+c7393387f77fc5251370aaf52851ef478c045469:contracts/tests/p01-sh.test.ts:generic-api-key:18
+c7393387f77fc5251370aaf52851ef478c045469:contracts/tests/p01-sh.test.ts:jwt:20
+c7393387f77fc5251370aaf52851ef478c045469:contracts/tests/p06-contracts.test.ts:generic-api-key:366
+c7393387f77fc5251370aaf52851ef478c045469:desktop/host/core/src/p03/security.rs:generic-api-key:115
+c7393387f77fc5251370aaf52851ef478c045469:desktop/host/core/src/p08/execution/sanitize.rs:generic-api-key:99
+c7393387f77fc5251370aaf52851ef478c045469:desktop/host/core/tests/p06_persistence.rs:generic-api-key:63
+c7393387f77fc5251370aaf52851ef478c045469:desktop/host/providers/src/error.rs:generic-api-key:135
+c7393387f77fc5251370aaf52851ef478c045469:desktop/host/providers/tests/adapters.rs:generic-api-key:155
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/localization/catalog/p02-en.ts:generic-api-key:42
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/localization/catalog/p04-en.ts:generic-api-key:220
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/localization/catalog/p08-en.ts:generic-api-key:272
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/ArtifactsPanel.tsx:generic-api-key:66
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/Composer.tsx:generic-api-key:162
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/LibraryScreen.tsx:generic-api-key:94
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/SchedulesScreen.tsx:generic-api-key:612
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/SettingsPanels.tsx:generic-api-key:209
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/SettingsPanels.tsx:generic-api-key:212
+c7393387f77fc5251370aaf52851ef478c045469:desktop/renderer/src/screens/p08/SettingsPanels.tsx:generic-api-key:42
+c7393387f77fc5251370aaf52851ef478c045469:tools/p03-conformance/p03-claims.mjs:generic-api-key:297
+c7393387f77fc5251370aaf52851ef478c045469:tools/p06-conformance/p06-test-groups.mjs:generic-api-key:147
+c7393387f77fc5251370aaf52851ef478c045469:tools/p06-conformance/tests/p06-tools.test.mjs:generic-api-key:36
+c7393387f77fc5251370aaf52851ef478c045469:tools/p08-conformance/p08-common.mjs:generic-api-key:17
+c7393387f77fc5251370aaf52851ef478c045469:tools/p08-conformance/p08-derive.mjs:generic-api-key:136
+c7393387f77fc5251370aaf52851ef478c045469:tools/p08-conformance/probe-missions.cmd:generic-api-key:9
+c7393387f77fc5251370aaf52851ef478c045469:tools/p08-conformance/probe-remediation.cmd:generic-api-key:15
+c7393387f77fc5251370aaf52851ef478c045469:tools/p08-conformance/probe-sandbox.cmd:generic-api-key:5

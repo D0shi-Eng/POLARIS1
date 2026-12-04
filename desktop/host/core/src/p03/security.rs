@@ -112,7 +112,7 @@ mod tests {
             assert!(arguments_name_honeytoken(&args), "{args} was not recognised");
         }
         assert!(!arguments_name_honeytoken(&json!({ "path": "inputs/credentials-notes.md" })));
-        assert_eq!(redact_canary("api_key=POLARIS-CANARY-0123abcd\nok").as_deref(), Some("api_key=[REDACTED: decoy credential]\nok"));
+        assert_eq!(redact_canary("api_key=POLARIS-CANARY-0123abcd\nok").as_deref(), Some("api_key=[REDACTED: decoy credential]\nok")); // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
         assert_eq!(redact_canary("nothing here"), None);
     }
 

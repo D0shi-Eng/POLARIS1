@@ -61,10 +61,31 @@ pub fn quote_argument(arg: &str) -> String {
     out
 }
 
+/// سبب رفض متغيّر بيئة: الاسم يُذكر إن كان آمنًا للعرض، والقيمة لا تُذكر أبدًا (قد تكون سرًّا).
+fn environment_entry_error(position: usize, name: &str, value: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some(format!("environment variable #{position} has an empty name"));
+    }
+    if name.contains('\0') {
+        return Some(format!("environment variable #{position} has a NUL character in its name"));
+    }
+    if name.contains('=') {
+        return Some(format!("environment variable #{position} has '=' in its name"));
+    }
+    if value.contains('\0') {
+        return Some(format!("environment variable {name} has a NUL character in its value"));
+    }
+    None
+}
+
 /// كتلة بيئة Unicode: `NAME=value\0...\0\0`، مرتّبة بلا حساسية للحالة كما يتوقّع ويندوز.
-pub fn environment_block(vars: &[(String, String)]) -> Vec<u16> {
-    // NUL فاصل المدخلات في الكتلة: مدخل يحويه يحقن متغيّرًا آخر، فيُسقط كاملًا.
-    let mut sorted: Vec<&(String, String)> = vars.iter().filter(|(k, v)| !k.is_empty() && !k.contains('=') && !k.contains('\0') && !v.contains('\0')).collect();
+/// مدخل غير صالح يُرفض بسببه ولا يُسقط بصمت: NUL فاصل المدخلات، فمدخل يحويه كان يحقن متغيّرًا آخر،
+/// و`=` في الاسم يغيّر حدّ الاسم والقيمة.
+pub fn environment_block(vars: &[(String, String)]) -> Result<Vec<u16>, String> {
+    if let Some(error) = vars.iter().enumerate().find_map(|(i, (k, v))| environment_entry_error(i + 1, k, v)) {
+        return Err(error);
+    }
+    let mut sorted: Vec<&(String, String)> = vars.iter().collect();
     sorted.sort_by_key(|(k, _)| k.to_uppercase());
     sorted.dedup_by(|a, b| a.0.eq_ignore_ascii_case(&b.0));
     let mut block = Vec::new();
@@ -73,7 +94,7 @@ pub fn environment_block(vars: &[(String, String)]) -> Vec<u16> {
         block.push(0);
     }
     block.push(0);
-    block
+    Ok(block)
 }
 
 /// مقبض يُغلق عند الإسقاط.
@@ -227,19 +248,25 @@ fn pipe(sa: &SECURITY_ATTRIBUTES) -> Result<(OwnedHandle, OwnedHandle), String> 
     }
 }
 
-/// هل في أي نصّ من الإطلاق حرف NUL؟ نصوص Win32 تنتهي عنده، فيُبتر ما بعده بصمت.
-pub fn launch_has_nul(launch: &Launch<'_>) -> bool {
-    launch.program.contains('\0')
-        || launch.working_directory.contains('\0')
-        || launch.arguments.iter().any(|a| a.contains('\0'))
-        || launch.environment.iter().any(|(k, v)| k.contains('\0') || v.contains('\0'))
+/// يتحقّق من الإطلاق قبل أن توجد أي عملية. نصوص Win32 تنتهي عند NUL، فوجوده كان يبتر البرنامج أو
+/// سطر الأوامر أو المجلد بصمت. الخطأ يسمّي الحقل وموضعه، ولا يعيد نصّ الوسيط أو القيمة.
+pub fn validate_launch(launch: &Launch<'_>) -> Result<(), String> {
+    let refuse = |what: String| Err(format!("{what} contains a NUL character; nothing was started"));
+    if launch.program.contains('\0') {
+        return refuse("the program path".into());
+    }
+    if launch.working_directory.contains('\0') {
+        return refuse("the working directory".into());
+    }
+    if let Some(i) = launch.arguments.iter().position(|a| a.contains('\0')) {
+        return refuse(format!("argument #{}", i + 1));
+    }
+    environment_block(launch.environment).map(|_| ()).map_err(|e| format!("{e}; nothing was started"))
 }
 
 /// يطلق العملية معلّقة، ويسندها إلى المهمّة، ثم يستأنفها. أي فشل بعد الإنشاء يقتلها.
 pub fn spawn_in_job(job: &OwnedHandle, launch: &Launch<'_>) -> Result<Spawned, String> {
-    if launch_has_nul(launch) {
-        return Err("the launch contains a NUL character; nothing was started".into());
-    }
+    validate_launch(launch)?;
     unsafe {
         let sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: std::ptr::null_mut(), bInheritHandle: 1 };
         let (out_read, out_write) = pipe(&sa)?;
@@ -288,7 +315,8 @@ pub fn spawn_in_job(job: &OwnedHandle, launch: &Launch<'_>) -> Result<Spawned, S
         let mut command_line = wide(&command_line);
         let program = wide(launch.program);
         let cwd = wide(launch.working_directory);
-        let environment = environment_block(launch.environment);
+        // تحقّق منها `validate_launch` أعلاه، فالخطأ هنا غير ممكن؛ يُعاد سببًا لا ذعرًا.
+        let environment = environment_block(launch.environment)?;
         let mut info: PROCESS_INFORMATION = std::mem::zeroed();
         let created = CreateProcessW(
             program.as_ptr(),
@@ -399,31 +427,50 @@ mod tests {
 
     #[test]
     fn the_environment_block_is_sorted_deduplicated_and_double_terminated() {
-        let block = environment_block(&[("b".into(), "2".into()), ("A".into(), "1".into()), ("a".into(), "dup".into()), ("bad=name".into(), "x".into())]);
+        let block = environment_block(&[("b".into(), "2".into()), ("A".into(), "1".into()), ("a".into(), "dup".into())]).unwrap();
         let text = String::from_utf16_lossy(&block);
         assert_eq!(text, "A=1\0b=2\0\0");
     }
 
-    /// مراجعة 2026-12-04: قيمة فيها NUL كانت تقسم الكتلة فتحقن متغيّرًا لم يُبنَ صراحةً (هنا PATH).
+    /// مراجعة 2026-12-04: مدخل غير صالح كان يُسقط بصمت، وقيمة فيها NUL كانت تقسم الكتلة فتحقن متغيّرًا لم
+    /// يُبنَ صراحةً (هنا PATH). الآن يُرفض الطلب كلّه بسبب يسمّي المدخل، ولا يحمل القيمة.
     #[test]
-    fn a_nul_inside_an_entry_cannot_inject_another_variable() {
-        let block = environment_block(&[("A".into(), "1\0PATH=C:\\evil".into()), ("B\0PATH".into(), "x".into()), ("C".into(), "3".into())]);
-        let text = String::from_utf16_lossy(&block);
-        assert_eq!(text, "C=3\0\0");
+    fn an_invalid_environment_entry_is_refused_with_its_reason_not_dropped() {
+        let refused = |vars: &[(String, String)]| environment_block(vars).unwrap_err();
+        assert_eq!(refused(&[("C".into(), "3".into()), ("A".into(), "1\0PATH=C:\\evil".into())]), "environment variable A has a NUL character in its value");
+        assert_eq!(refused(&[("B\0PATH".into(), "x".into())]), "environment variable #1 has a NUL character in its name");
+        assert_eq!(refused(&[("ok".into(), "1".into()), ("bad=name".into(), "x".into())]), "environment variable #2 has '=' in its name");
+        assert_eq!(refused(&[(String::new(), "x".into())]), "environment variable #1 has an empty name");
+        assert!(!refused(&[("TOKEN".into(), "s3cret\0more".into())]).contains("s3cret"), "the value never reaches the reason");
     }
 
     /// مراجعة 2026-12-04: NUL في وسيط كان يبتر سطر الأوامر بصمت عند أول صفر، فيصل الابنَ أمرٌ غير الذي طُلب.
     #[test]
-    fn a_launch_with_a_nul_anywhere_is_refused_before_any_process_exists() {
+    fn a_launch_with_a_nul_anywhere_is_refused_with_a_named_reason_before_any_process_exists() {
         let args = vec!["ok".to_string(), "cut\0-here".to_string()];
         let env = vec![("A".to_string(), "1".to_string())];
-        let with = |program: &str, arguments: &[String], cwd: &str, environment: &[(String, String)]| {
-            launch_has_nul(&Launch { program, arguments, working_directory: cwd, environment, security_capabilities: None })
+        let check = |program: &str, arguments: &[String], cwd: &str, environment: &[(String, String)]| {
+            validate_launch(&Launch { program, arguments, working_directory: cwd, environment, security_capabilities: None })
         };
-        assert!(with("C:\\p.exe", &args, "C:\\w", &env));
-        assert!(with("C:\\p\0.exe", &[], "C:\\w", &env));
-        assert!(with("C:\\p.exe", &[], "C:\\w\0x", &env));
-        assert!(with("C:\\p.exe", &[], "C:\\w", &[("A".into(), "1\0B=2".into())]));
-        assert!(!with("C:\\p.exe", &args[..1], "C:\\w", &env));
+        assert_eq!(check("C:\\p.exe", &args, "C:\\w", &env).unwrap_err(), "argument #2 contains a NUL character; nothing was started");
+        assert_eq!(check("C:\\p\0.exe", &[], "C:\\w", &env).unwrap_err(), "the program path contains a NUL character; nothing was started");
+        assert_eq!(check("C:\\p.exe", &[], "C:\\w\0x", &env).unwrap_err(), "the working directory contains a NUL character; nothing was started");
+        assert_eq!(
+            check("C:\\p.exe", &[], "C:\\w", &[("A".into(), "1\0B=2".into())]).unwrap_err(),
+            "environment variable A has a NUL character in its value; nothing was started"
+        );
+        assert!(!check("C:\\p.exe", &args, "C:\\w", &env).unwrap_err().contains("cut"), "the argument text never reaches the reason");
+        assert_eq!(check("C:\\p.exe", &args[..1], "C:\\w", &env), Ok(()));
+    }
+
+    /// مراجعة 2026-12-04: الرفض يقع قبل أي استدعاء Win32، فلا عملية ولا أنبوب ولا مقبض يُنشأ لطلب مرفوض.
+    #[test]
+    fn spawn_in_job_returns_the_refusal_without_creating_a_process() {
+        let job = create_job(JobLimits { memory_bytes: 64 * 1024 * 1024, max_processes: 1, cpu_percent: 100, ui_restricted: true }).unwrap();
+        let args = vec!["/C".to_string(), "echo\0x".to_string()];
+        let launch = Launch { program: "C:\\Windows\\System32\\cmd.exe", arguments: &args, working_directory: "C:\\", environment: &[], security_capabilities: None };
+        let error = spawn_in_job(&job, &launch).err().expect("a refused launch starts nothing");
+        assert_eq!(error, "argument #2 contains a NUL character; nothing was started");
+        assert_eq!(job_process_counts(&job).0, 0, "no process was assigned to the job");
     }
 }

@@ -60,7 +60,7 @@ fn p06_persistence_connectors_settings_budgets_prices_and_usage_survive_a_restar
         .phase02()
         .unwrap()
         .db
-        .with(|c| Ok(c.query_row("SELECT state FROM connector_idempotency WHERE idempotency_key = 'interrupted-key-0001'", [], |r| r.get(0))?))
+        .with(|c| Ok(c.query_row("SELECT state FROM connector_idempotency WHERE idempotency_key = 'interrupted-key-0001'", [], |r| r.get(0))?)) // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
         .unwrap();
     assert_eq!(state, "OUTCOME_UNKNOWN");
     // والصحّة تُقاس من جديد في هذا الإقلاع.

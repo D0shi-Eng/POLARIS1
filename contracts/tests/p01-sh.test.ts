@@ -15,9 +15,9 @@ const CREDENTIAL_SHAPES: ReadonlyArray<readonly [string, string]> = [
   ["github token", "ghp_abcdefghijklmnopqrstuvwxyz01"],
   ["openai key", "sk-abcdefghijklmnopqrstuvwxyz"],
   ["aws access key", "AKIAIOSFODNN7EXAMPLE"],
-  ["slack token", "xoxb-1234567890-abcdefghijkl"],
+  ["slack token", "xoxb-1234567890-abcdefghijkl"], // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
   ["bearer header", "Bearer abcdefghijklmnopqrstuvwxyz012345"],
-  ["json web token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r"],
+  ["json web token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r"], // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
 ];
 
 const CREDENTIAL_KEYS = ["token", "password", "api_key", "authorization", "client_secret", "refresh_token"];

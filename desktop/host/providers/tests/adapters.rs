@@ -152,7 +152,7 @@ fn a_real_local_response_is_measured_as_healthy_and_running() {
 fn auth_failure_and_rate_limit_are_normalised_and_redacted() {
     let server = MockServer::start(handler(|r| {
         if r.path.contains("models") {
-            Reply::Json(401, r#"{"error":{"message":"Incorrect API key provided: sk-live-abcdefghijklmnopqrstu12345"}}"#.into())
+            Reply::Json(401, r#"{"error":{"message":"Incorrect API key provided: sk-live-abcdefghijklmnopqrstu12345"}}"#.into()) // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
         } else {
             Reply::Json(429, r#"{"error":"slow down"}"#.into())
         }

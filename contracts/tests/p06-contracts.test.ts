@@ -363,7 +363,7 @@ test("P06-CT-010 a credential-shaped field cannot ride in any Phase-06 payload o
     assert.deepEqual(findSecretsDeep(REQUESTS[operation], "/payload"), [], `${operation} request example carries a credential shape`);
     assert.deepEqual(findSecretsDeep(RESULTS[operation], "/result"), [], `${operation} result example carries a credential shape`);
   }
-  const smuggled = { connector_id: CONNECTOR_ID, api_key: "sk-live-0123456789abcdefghij" };
+  const smuggled = { connector_id: CONNECTOR_ID, api_key: "sk-live-0123456789abcdefghij" }; // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
   assert.equal(validatePhase06RequestPayload("connector.credential.set", smuggled).ok, false);
   // حالة الاعتماد لا تملك حقل قيمة أصلًا.
   const withValue = { ...VIEW, auth: { ...VIEW.auth, value: "hunter2" } };

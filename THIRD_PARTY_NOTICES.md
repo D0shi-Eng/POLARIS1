@@ -154,7 +154,7 @@ Components: 293.
 | crates.io | phf_generator | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
 | crates.io | phf_macros | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
 | crates.io | phf_shared | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
-| crates.io | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
+| crates.io | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
 | crates.io | pkg-config | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/pkg-config-rs |
 | crates.io | plist | 1.10.1 | MIT | https://github.com/ebarnard/rust-plist/ |
 | crates.io | png | 0.17.16 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png |
@@ -232,7 +232,7 @@ Components: 293.
 | crates.io | time-macros | 0.2.32 | MIT OR Apache-2.0 | https://github.com/time-rs/time |
 | crates.io | tinystr | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | crates.io | tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/tinyvec |
-| crates.io | tokio | 1.53.1 | MIT | https://github.com/tokio-rs/tokio |
+| crates.io | tokio | 1.54.1 | MIT | https://github.com/tokio-rs/tokio |
 | crates.io | toml | 0.9.12+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | crates.io | toml | 1.1.6+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | crates.io | toml_datetime | 0.7.5+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |

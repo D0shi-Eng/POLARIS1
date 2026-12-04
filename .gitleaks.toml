@@ -1,0 +1,14 @@
+# إعداد gitleaks للمستودع: القواعد الافتراضية كاملة، ومعها استثناء واحد ضيّق.
+# مفاتيح الترجمة (مثل p08.settings.key_label) معرّفات نصوص في الواجهة لا أسرار؛ تطابقها القاعدة
+# generic-api-key لأن اسم المتغيّر يحوي key. الاستثناء يطابق القيمة كاملة بنمط المفتاح وحده.
+# قيم الاختبار المصطنعة لا تُستثنى هنا، بل في سطرها بتعليق gitleaks:allow مع سببه.
+# الفرز المفصّل: docs/security/SECRET-SCAN-TRIAGE.md
+title = "POLARIS gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Localization message keys (pNN.section.name) are UI string identifiers, not credentials"
+regexTarget = "secret"
+regexes = ['''^p\d{2}\.[A-Za-z0-9][A-Za-z0-9_.-]*$''']

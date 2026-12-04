@@ -291,6 +291,12 @@ flowchart LR
 | `cargo clippy --workspace --all-targets` | 0 warnings |
 | `cargo audit` / `npm audit` | 0 vulnerabilities |
 
+CI (`.github/workflows/ci.yml`, Windows) runs all of the above on every push and pull request to `main` and `develop`, together with the release build, `cargo audit`, `npm audit`, gitleaks and the repository secret scan. The 22 ignored tests need a real model, a local embedding server, a public MCP server or saved private runs; each names its requirement in its `#[ignore]` reason. Secret-scan triage: `docs/security/SECRET-SCAN-TRIAGE.md`; dependency advisories: `docs/security/DEPENDENCY-ADVISORIES.md`.
+
+### Records kept outside this repository
+
+Measurement evidence (`evidence/`) and internal working records (`docs/remediation/`, `docs/plan/`, `docs/quality/`, `docs/phases/`) are not published: they hold machine paths and raw native runs. Some ADRs and code comments cite them as provenance. Nothing in the build, the tests or CI reads them: a fresh clone of this repository builds and passes every suite listed above. To reproduce a measurement, run its test or the native harness (`polaris-p08-native --out <dir>`); results are written as `*.local.json`, which stay local.
+
 ## Repository layout
 
 ```

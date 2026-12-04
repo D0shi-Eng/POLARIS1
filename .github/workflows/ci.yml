@@ -1,0 +1,151 @@
+# تكامل مستمرّ لـ POLARIS على Windows: كل ما يُعدّ بوابة محلية يُعاد هنا على كل دفع وطلب دمج.
+# الأفعال مثبّتة ببصمة الإيداع (لا بوسم متحرّك)، والصلاحيات قراءة فقط.
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  NODE_VERSION: "24"
+
+jobs:
+  secrets:
+    name: Secrets (gitleaks + repository scan)
+    # فحص نصّي لا يتعلّق بنظام التشغيل؛ يعمل على Linux حيث يدعم gitleaks-action كل المنصّات المعلنة.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Repository secret scan (shapes, entropy, forbidden files, history)
+        run: node tools/repo-checks/secrets.mjs --root . --history
+      - name: gitleaks (full history)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
+  web:
+    name: Contracts and renderer (generate, typecheck, build, tests, audit)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            contracts/package-lock.json
+            desktop/renderer/package-lock.json
+      - name: Contracts — install
+        working-directory: contracts
+        run: npm ci --ignore-scripts
+      - name: Contracts — verify (generate, check, typecheck, build, tests)
+        working-directory: contracts
+        run: npm run verify
+      - name: Contracts — dependency audit
+        working-directory: contracts
+        run: npm audit --audit-level=low
+      - name: Renderer — install
+        working-directory: desktop/renderer
+        run: npm ci --ignore-scripts
+      - name: Renderer — verify (generate, typecheck, build, tests)
+        working-directory: desktop/renderer
+        run: npm run verify
+      - name: Renderer — dependency audit
+        working-directory: desktop/renderer
+        run: npm audit --audit-level=low
+      - name: Generated files are committed as generated
+        run: git diff --exit-code --ignore-cr-at-eol
+
+  rust:
+    name: Rust (clippy, tests, audit)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: desktop/renderer/package-lock.json
+      - name: Renderer bundle (the desktop crate embeds it at compile time)
+        working-directory: desktop/renderer
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustc -V
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/host
+      - name: Clippy (warnings are errors)
+        working-directory: desktop/host
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests (unit, integration, sandbox, harness)
+        working-directory: desktop/host
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-audit
+      - name: Dependency audit (known vulnerabilities fail the build)
+        working-directory: desktop/host
+        run: cargo audit
+
+  release:
+    name: Release build (custom-protocol)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: desktop/renderer/package-lock.json
+      - name: Renderer bundle
+        working-directory: desktop/renderer
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/host
+          key: release
+      - name: Build the desktop executable (the only accepted release build)
+        working-directory: desktop/host
+        run: cargo build --release --locked -p polaris-host --features custom-protocol
+      - name: Executable fingerprint
+        working-directory: desktop/host
+        shell: pwsh
+        run: |
+          $exe = Get-Item target/release/polaris-desktop.exe
+          "size: $($exe.Length) bytes"
+          "sha256: $((Get-FileHash $exe -Algorithm SHA256).Hash)"

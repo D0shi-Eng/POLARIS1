@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn the_raw_auth_body_is_redacted() {
-        let error = ProviderError::from_http_status(401, br#"{"error":"Incorrect API key provided: sk-proj-abcdefghijklmnop1234567890"}"#);
+        let error = ProviderError::from_http_status(401, br#"{"error":"Incorrect API key provided: sk-proj-abcdefghijklmnop1234567890"}"#); // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
         assert!(!error.diagnostic().contains("sk-proj-abcdef"), "{}", error.diagnostic());
         assert_eq!(error.to_string(), "AUTH_FAILED");
     }

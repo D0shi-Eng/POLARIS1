@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn secret_like_values_are_redacted_line_by_line() {
-        let raw = "user=alice\nAPI_KEY=sk-live-0123456789abcdef0123456789abcdef\nplain line\nhash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+        let raw = "user=alice\nAPI_KEY=sk-live-0123456789abcdef0123456789abcdef\nplain line\nhash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"; // gitleaks:allow — قيمة اختبار مصطنعة تثبت الحجب، لا سرّ
         let out = redact_lines(raw);
         assert!(!out.contains("0123456789abcdef0123456789abcdef"));
         assert!(out.contains("user=alice"));
