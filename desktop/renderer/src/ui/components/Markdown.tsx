@@ -1,11 +1,13 @@
 // عرض Markdown آمن للتقارير التي يكتبها الوكيل: يحوّل النصّ إلى عناصر React فقط، ولا يمرّ شيء عبر
 // HTML خام (لا innerHTML ولا srcDoc). المحتوى غير موثوق: الروابط تُعرض نصًّا مع عنوانها ولا تُفتح،
 // والصور لا تُحمَّل. يغطّي ما تكتبه التقارير عادةً: العناوين، والفقرات، والقوائم (ومنها قوائم المهامّ)،
-// والجداول، والاقتباس، والفواصل، وكتل الشيفرة، والتأكيد والشيفرة داخل السطر. كل كتلة `dir="auto"`،
-// وبنود القوائم وخلايا الجداول وأسطر كتل الشيفرة `unicode-bidi: plaintext` في polaris.css: كلٌّ يأخذ
-// اتجاه لغته (عربي أو إنجليزي) من نصّه نفسه، لا من أوّل بند في الكتلة.
+// والجداول، والاقتباس، والفواصل، وكتل الشيفرة، والتأكيد والشيفرة داخل السطر. كل كتلة وبند قائمة وخلية
+// جدول تأخذ اتجاه لغتها من أغلب كلماتها (`textDirection`)، وما لا كلمات فيه («7 × 6 = 42») يرث اتجاه
+// كتلته ثم الرسالة كلّها، فلا يقفز إلى الطرف الآخر (2026-12-04). أسطر كتل الشيفرة LTR دائمًا.
 
 import type { ReactNode } from "react";
+
+import { endsWithRtlLetter, textDirection, type TextDirection } from "../textDirection";
 
 type Block =
   | { readonly kind: "heading"; readonly level: number; readonly text: string }
@@ -102,6 +104,9 @@ export function inline(text: string): ReactNode[] {
   let key = 0;
   for (const m of text.matchAll(EQUATION)) {
     const at = m.index ?? 0;
+    // رقم يختم عبارة عربية («من 1 إلى 50 = 42925») جزء منها: عزله يفصله عنها فيُقرأ «إلى 42925 = 50».
+    // يبقى في مجرى السطر، والترتيب العربي الطبيعي يقرؤه صحيحًا.
+    if (endsWithRtlLetter(text.slice(0, at))) continue;
     if (at > last) out.push(...inlineMarks(text.slice(last, at), `t${key++}`));
     out.push(
       <bdi key={`e${key++}`} dir="ltr" className="md__math">
@@ -144,8 +149,12 @@ function inlineMarks(text: string, prefix: string): ReactNode[] {
   return out;
 }
 
+/** اتجاه نصّ للعرض: لغته، وإلا الموروث، وإلا `auto`. */
+const dirOf = (text: string, inherited: TextDirection | undefined): TextDirection | "auto" => textDirection(text, inherited) ?? "auto";
+
 export function Markdown({ source }: { readonly source: string }) {
   const blocks = parseMarkdown(source);
+  const base = textDirection(source);
   return (
     <div className="md">
       {blocks.map((b, index) => {
@@ -153,23 +162,24 @@ export function Markdown({ source }: { readonly source: string }) {
           case "heading": {
             const Tag = (`h${Math.min(b.level + 1, 6)}`) as "h2";
             return (
-              <Tag key={index} className={`md__h md__h${b.level}`} dir="auto">
+              <Tag key={index} className={`md__h md__h${b.level}`} dir={dirOf(b.text, base)}>
                 {inline(b.text)}
               </Tag>
             );
           }
           case "paragraph":
             return (
-              <p key={index} className="md__p" dir="auto">
+              <p key={index} className="md__p" dir={dirOf(b.text, base)}>
                 {inline(b.text)}
               </p>
             );
           case "list": {
             const Tag = b.ordered ? "ol" : "ul";
+            const listDir = textDirection(b.items.map((it) => it.text).join(" "), base);
             return (
-              <Tag key={index} className={b.items.some((it) => it.checked !== null) ? "md__list md__list--tasks" : "md__list"} dir="auto">
+              <Tag key={index} className={b.items.some((it) => it.checked !== null) ? "md__list md__list--tasks" : "md__list"} dir={listDir ?? "auto"}>
                 {b.items.map((it, n) => (
-                  <li key={n} className={it.checked === null ? undefined : it.checked ? "md__task is-done" : "md__task"}>
+                  <li key={n} className={it.checked === null ? undefined : it.checked ? "md__task is-done" : "md__task"} dir={dirOf(it.text, listDir)}>
                     {it.checked === null ? null : <span className="md__check" aria-hidden="true" />}
                     {inline(it.text)}
                   </li>
@@ -185,20 +195,21 @@ export function Markdown({ source }: { readonly source: string }) {
             );
           case "quote":
             return (
-              <blockquote key={index} className="md__quote" dir="auto">
+              <blockquote key={index} className="md__quote" dir={dirOf(b.text, base)}>
                 {inline(b.text)}
               </blockquote>
             );
           case "rule":
             return <hr key={index} className="md__rule" />;
-          case "table":
+          case "table": {
+            const tableDir = textDirection([...b.head, ...b.rows.flat()].join(" "), base);
             return (
               <div key={index} className="md__table-wrap">
-                <table className="md__table" dir="auto">
+                <table className="md__table" dir={tableDir ?? "auto"}>
                   <thead>
                     <tr>
                       {b.head.map((h, n) => (
-                        <th key={n} scope="col">
+                        <th key={n} scope="col" dir={dirOf(h, tableDir)}>
                           {inline(h)}
                         </th>
                       ))}
@@ -208,7 +219,9 @@ export function Markdown({ source }: { readonly source: string }) {
                     {b.rows.map((row, r) => (
                       <tr key={r}>
                         {row.map((c, n) => (
-                          <td key={n}>{inline(c)}</td>
+                          <td key={n} dir={dirOf(c, tableDir)}>
+                            {inline(c)}
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -216,6 +229,7 @@ export function Markdown({ source }: { readonly source: string }) {
                 </table>
               </div>
             );
+          }
           default:
             return null;
         }

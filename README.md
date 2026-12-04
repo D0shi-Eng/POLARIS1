@@ -283,13 +283,14 @@ flowchart LR
 
 ## Testing
 
-| Suite | Result (2026-11-13) |
+| Suite | Result (2026-12-04, Windows 11 and CI `windows-latest`) |
 |---|---|
-| `cargo test --workspace` | 1564 passed · 0 failed · 22 ignored (real-model measurements) |
-| Renderer (`npm test`) | 250 passed · 0 failed |
+| `cargo test --workspace` | 1523 passed · 0 failed · 22 ignored (real-model, embedding-server and public-network measurements) |
+| Renderer (`npm test`) | 259 passed · 0 failed |
 | Contracts (`npm run verify`) | 678 passed · 0 failed |
-| `cargo clippy --workspace --all-targets` | 0 warnings |
-| `cargo audit` / `npm audit` | 0 vulnerabilities |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
+| `cargo audit` / `npm audit` | 0 vulnerabilities (8 upstream advisories documented) |
+| Native harness, real model (`codex-cli:gpt-5.6-luna`) | 7/7 missions; cancel, schedule, restart: 29 checks, 0 failed |
 
 CI (`.github/workflows/ci.yml`, Windows) runs all of the above on every push and pull request to `main` and `develop`, together with the release build, `cargo audit`, `npm audit`, gitleaks and the repository secret scan. The 22 ignored tests need a real model, a local embedding server, a public MCP server or saved private runs; each names its requirement in its `#[ignore]` reason. Secret-scan triage: `docs/security/SECRET-SCAN-TRIAGE.md`; dependency advisories: `docs/security/DEPENDENCY-ADVISORIES.md`.
 

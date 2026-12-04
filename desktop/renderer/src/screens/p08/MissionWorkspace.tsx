@@ -28,6 +28,7 @@ import { specialistName, useAgentCatalog } from "../../p08/specialists";
 import { Icon, type IconName } from "../../ui/components/Icon";
 import { Markdown } from "../../ui/components/Markdown";
 import { isSheetPath, SheetView } from "../../ui/components/SheetView";
+import { DirectedText } from "../../ui/components/DirectedText";
 import { ModelPicker } from "../../ui/components/ModelPicker";
 import { BrowserSessions } from "../p05/BrowserComputerScreen";
 import { Composer } from "./Composer";
@@ -557,9 +558,7 @@ function Turn({
     <>
       <div className="msg-user">
         <TurnAttachments phase08={phase08} missionId={turn.mission_id} />
-        <div className="msg msg--user" dir="auto">
-          {turn.message}
-        </div>
+        <DirectedText className="msg msg--user" text={turn.message} />
         <div className="msg-user__tools">
           <button type="button" className="ghost-button msg-user__remember" title={translator.t("ui.memory.remember_title")} onClick={() => setRemembering(true)}>
             <Icon name="memory" size={14} />
@@ -571,9 +570,7 @@ function Turn({
         <ul className="msg-notes" aria-label={translator.t("ui.note.list")}>
           {(turn.notes ?? []).map((n) => (
             <li key={n.note_id} className={`msg-note state-${n.state.toLowerCase()}`}>
-              <span className="msg msg--user msg--note" dir="auto">
-                {n.text}
-              </span>
+              <DirectedText className="msg msg--user msg--note" text={n.text} />
               <span className="msg-note__state">{translator.t(`ui.note.state.${n.state}`, { time: n.delivered_at === undefined ? "" : formatTime(locale, n.delivered_at) })}</span>
             </li>
           ))}
