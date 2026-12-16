@@ -18,14 +18,14 @@
     "build:tests": "tsc -p tsconfig.test.json && node scripts/prepare-tests.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.9.0",
+    "@tauri-apps/api": "2.13.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.9.1",
+    "@tauri-apps/cli": "2.13.1",
     "@types/jsdom": "^21.1.7",
     "@types/node": "22.10.5",
     "@types/react": "18.3.18",
