@@ -1,0 +1,87 @@
+# فحص أمني مستمرّ: ثغرات التبعيات تُنشر بلا تغيير في الشيفرة (قِيس 2026-12-16: ثلاث في serde_json بعد آخر CI أخضر)، فيُعاد
+# الفحص أسبوعيًّا وعلى كل دفع وطلب دمج. الأفعال مثبّتة ببصمة الإيداع، والصلاحيات قراءة فقط إلا رفع نتائج CodeQL.
+name: Security
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  advisories:
+    name: Dependency advisories (cargo audit, npm audit, OSV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-audit
+      - name: cargo audit (known vulnerabilities fail the job)
+        working-directory: desktop/host
+        run: cargo audit
+      - name: npm audit (contracts)
+        working-directory: contracts
+        run: npm audit --audit-level=low
+      - name: npm audit (renderer)
+        working-directory: desktop/renderer
+        run: npm audit --audit-level=low
+      - name: OSV-Scanner (all three lockfiles; report only)
+        # التحذيرات «غير مُصان» الموثّقة في docs/security/DEPENDENCY-ADVISORIES.md تظهر هنا كذلك؛ البوابتان هما cargo audit وnpm audit.
+        continue-on-error: true
+        run: |
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          "$(go env GOPATH)/bin/osv-scanner" scan source -L desktop/host/Cargo.lock -L desktop/renderer/package-lock.json -L contracts/package-lock.json
+
+  licences:
+    name: Third-party notices are current and licence-compatible
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Fetch crates for every target (the notices list what ships on Windows)
+        working-directory: desktop/host
+        run: cargo fetch --locked
+      - name: THIRD_PARTY_NOTICES.md matches the dependency graph
+        run: node tools/repo-checks/notices.mjs --root . --check
+
+  codeql:
+    name: CodeQL (Rust, TypeScript)
+    # CodeQL على مستودع خاص يحتاج GitHub Advanced Security؛ يعمل تلقائيًّا حين يصير المستودع عامًّا.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [rust, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

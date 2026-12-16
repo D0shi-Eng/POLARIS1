@@ -1,6 +1,14 @@
+<p align="center">
+  <img src="docs/public/images/polaris-cover.png" alt="POLARIS: a local-first agentic desktop environment for Windows. A request flows from the composer through the schema-checked IPC gateway and the agent loop to the tool gateway, and only then to the sandbox, browser, connectors and MCP." width="100%">
+</p>
+
 # POLARIS
 
 **English** · [العربية](README.ar.md)
+
+[![CI](https://github.com/D0shi-Eng/POLARIS1/actions/workflows/ci.yml/badge.svg)](https://github.com/D0shi-Eng/POLARIS1/actions/workflows/ci.yml)
+[![Security](https://github.com/D0shi-Eng/POLARIS1/actions/workflows/security.yml/badge.svg)](https://github.com/D0shi-Eng/POLARIS1/actions/workflows/security.yml)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 
 I'm building POLARIS as a local-first agentic desktop environment for Windows. You describe the
 work, and AI agents do it on your own machine: they plan, write and run code in a sandbox, drive a
@@ -30,10 +38,15 @@ for your approval, and every result carries the evidence it was built from.
 7. [Agents](#agents)
 8. [Memory](#memory)
 9. [Tools, skills and connectors](#tools-skills-and-connectors)
-10. [Security model](#security-model)
-11. [Testing](#testing)
-12. [Repository layout](#repository-layout)
-13. [License](#license)
+10. [Context management](#context-management)
+11. [Token efficiency](#token-efficiency)
+12. [Slash commands](#slash-commands)
+13. [Security model](#security-model)
+14. [Testing](#testing)
+15. [Current limitations](#current-limitations)
+16. [Repository layout](#repository-layout)
+17. [Contributing and security reports](#contributing-and-security-reports)
+18. [License](#license)
 
 ---
 
@@ -53,6 +66,9 @@ for your approval, and every result carries the evidence it was built from.
 | Connectors | An add-ons catalog of 208 entries; 44 built-in read-only REST presets (GitHub, Gmail, Google Calendar and Drive, Outlook, Stripe, Airtable, HubSpot, Cloudflare, CoinGecko and more); generic REST, OpenAPI import and remote MCP servers |
 | Memory | Mission, project and user memory searched with BM25, Arabic and English stemming and reciprocal-rank fusion, plus optional semantic vectors. Nothing an agent proposes is kept without your approval |
 | Automation | Scheduled missions (never pre-approved) and desktop control of the windows you grant |
+| Context | Live context size against the model's declared window, the causes of its growth, `/compact` into a structured digest without a model call, checkpoints and restore |
+| Token efficiency | Tools loaded by group when a request needs them, skills loaded on demand, identical tool outputs sent once, and a per-conversation report of reported tokens, measured savings and waste |
+| Slash commands | Type `/` in the composer: a searchable command menu with keyboard navigation, confirmation for sensitive commands, and an extensible registry |
 | Languages | Arabic and English. Every message line, paragraph, list item and table cell follows the direction of its own language |
 
 ## Requirements
@@ -274,6 +290,90 @@ flowchart LR
   Windows Credential Manager (never in the database or the UI), and read-only operations for the
   built-in presets. MCP server output is always untrusted, and every remote call needs approval.
 
+## Context management
+
+Every conversation is an append-only, hash-chained session log, and the conversation the agent sees is
+rebuilt from it. The context engine (`desktop/host/core/src/p03/context`) works on that log:
+
+```mermaid
+flowchart LR
+  Log[(Session log<br/>append-only · hash-chained)] --> Rebuild[Rebuild the conversation<br/>as the next turn will send it]
+  Rebuild --> Measure[Measure<br/>bytes · estimated tokens · categories<br/>largest items · duplicate outputs]
+  Window[Routed model's<br/>declared window] --> Measure
+  Measure --> Level{Level}
+  Level -->|OK · WARN| UI["/context in the composer"]
+  Level -->|HIGH ≥ 80%| Auto[Agent loop compacts automatically<br/>model summary, original kept]
+  UI -->|/compact| Digest[Structured digest by the host<br/>no model call]
+  Digest -->|SUMMARY event = checkpoint| Log
+  UI -->|/restore| Revoke[Restore record<br/>revokes the checkpoint]
+  Revoke --> Log
+```
+
+- **Measurement.** Size is measured in bytes; tokens are estimated as UTF-8 bytes ÷ 4, calibrated by the
+  ratio the runtime measured from provider-reported counts in the same session. The reference is the
+  window the routed model declares, or the loop's fixed budget when it declares none, and the report
+  says which. Thresholds: 60% warns, 80% is where the agent loop compacts by itself, 95% is critical.
+- **Manual compaction** (`/compact [turns]`) keeps the last *turns* user messages whole (default 1) and
+  folds everything before them into a digest the host writes from the log: the user's requests word for
+  word, the constraints they stated, the latest plan with step states, files changed, execution and test
+  results, errors and denials, calls waiting for approval, references read, and earlier summaries. A call
+  is never separated from its result, and nothing is sent to a model. The digest is stored as untrusted
+  content because it quotes tool summaries and model answers.
+- **Checkpoints and recovery.** Each summary event is a checkpoint. `/restore` appends a record that
+  revokes a checkpoint and every later one, so the original messages come back; no row of the log is
+  deleted or edited, and the chain stays intact.
+- **Automatic compaction** inside a long mission is the loop's existing behaviour: old tool outputs are
+  pruned first, then the older part of the conversation is summarised by the mission's model, with the
+  original kept in the log.
+
+## Token efficiency
+
+What the token engine does, and how each saving is measured:
+
+| Mechanism | What it saves | How it is measured |
+|---|---|---|
+| Tool groups loaded on demand (`load_tools`) | Schemas of document, code, web, GitHub and connector tools a request does not need | Deferred schema size, per model call |
+| Skills loaded on demand (`use_skill`) | The method text of skills the agent does not open | Only the skill index is in the prompt |
+| Identical tool outputs sent once | A file read twice, the same listing again | Bytes removed from each request (`deduped_bytes`) |
+| Pruning and summaries | Old tool outputs once the conversation nears its limit | Recorded per turn and per summary |
+| `/compact` | Earlier turns, replaced by a digest | Estimated tokens before and after, stored in the checkpoint |
+
+`/tokens` (operation `usage.efficiency`) reports, for the open conversation: model calls and the input
+and output tokens providers reported, per model and per agent; calls whose provider reported nothing,
+with an estimate from their measured size kept separate; output size per tool; the savings above; and
+the largest sources of waste (repeated outputs, very large results, failed calls, and the fixed cost of
+instructions and tool schemas resent on every call). No figure is inferred beyond these measurements.
+Provider-side prompt caching is not controlled by POLARIS; the report shows the fixed overhead it would
+reduce.
+
+## Slash commands
+
+Type `/` in the composer. The menu filters as you type (names first, then descriptions); ↑ ↓ move, Tab
+completes, Enter runs, Esc closes. A message that starts with `/` but names no command is sent as a
+normal message.
+
+| Command | What it does |
+|---|---|
+| `/help` | Lists the commands |
+| `/context` | Context size against the model's window, its largest parts, duplicates and checkpoints |
+| `/compact [turns]` | Folds earlier turns into a structured digest, keeping the last *turns* (0–5, default 1) |
+| `/restore [checkpoint]` | Undoes a compaction (asks for confirmation) |
+| `/tokens` | Token use, measured savings and sources of waste |
+| `/budget` | Budgets and how much of each is used |
+| `/model [id]` | Lists usable models, or sets one for the next turns of this conversation |
+| `/agents` | The specialist agents by domain (`/agents open` opens the page) |
+| `/skills`, `/tools`, `/mcp`, `/settings` | Open the matching page |
+| `/status` | State of the last turn, its model, completion proof and context level |
+| `/stop` | Stops the running turn (asks for confirmation) |
+| `/retry` | Sends the last message again as a new turn |
+| `/clear` | Starts a new conversation; the current one stays saved |
+| `/reset` | Folds the whole context into one checkpoint (asks for confirmation; undo with `/restore`) |
+| `/diagnostics` | Health of models, connectors and storage |
+
+Commands run through the same host operations as the rest of the interface, so they cannot do anything
+the UI could not. A new command is one definition registered in `desktop/renderer/src/p08/slash`; the
+composer does not change.
+
 ## Security model
 
 | Threat | Control |
@@ -285,7 +385,7 @@ flowchart LR
 | Secrets | Credential Manager only; the contracts reject secret-shaped fields; logs redact keys |
 | Exfiltration through the browser | Every request passes the navigation policy; private and loopback ranges are blocked by default |
 | Tampering | Protected inputs are hashed, a changed file rejects the result, and the audit log is hash-chained |
-| Supply chain | Pinned dependencies and CI actions pinned by commit SHA; `cargo audit`, `npm audit`, gitleaks and a repository secret scan run in CI on every push |
+| Supply chain | Pinned dependencies and CI actions pinned by commit SHA; `cargo audit`, `npm audit`, gitleaks and a repository secret scan run in CI on every push; a weekly security workflow repeats the audits with OSV-Scanner and checks third-party licences |
 
 ## Testing
 
@@ -314,16 +414,36 @@ tests or CI reads them, and a fresh clone of this repository builds and passes e
 To reproduce a measurement, run its test or the native harness (`polaris-p08-native --out <dir>`);
 the results are written as `*.local.json` and stay local.
 
+## Current limitations
+
+- Windows 11 only for the product; the executable is not code-signed yet. The core, contracts and
+  renderer build and test on Linux and macOS for development.
+- Token counts are exact only where a provider reports them; elsewhere they are estimates (bytes ÷ 4,
+  calibrated when a measured ratio exists) and are labelled as such.
+- The `/compact` digest is structured, not a prose summary: it keeps requests, constraints, plan, files,
+  results and errors, and clips each turn's final answer to a few hundred characters.
+- When a model declares no context window, the context level is computed against the loop's fixed
+  budget, and the report says so.
+- CodeQL runs only once the repository is public (GitHub Advanced Security is needed for private
+  repositories); the other security checks run now.
+- Real-model, embedding-server and public-network tests are `#[ignore]`d in CI and need that setup to run.
+
 ## Repository layout
 
 ```
 contracts/          JSON Schemas, generated types, fixtures and contract tests
 desktop/host/       Rust workspace: core, app, providers, win, maint, harness
 desktop/renderer/   React UI, localization (ar/en), UI tests
-tools/              Catalog, provider and CSS generators; pre-release secret scan and notices (tools/repo-checks)
+tools/              Catalog, provider and CSS generators; secret scan and notices (tools/repo-checks); cover image (tools/brand)
 docs/               ADRs, architecture, public guides (ar/en), security (threat model, secret-scan triage, advisories)
-.github/workflows/  CI on Windows
+.github/            CI on Windows, security workflow, Dependabot, issue and PR templates
 ```
+
+## Contributing and security reports
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Please report vulnerabilities privately as described in
+[SECURITY.md](SECURITY.md), not in a public issue. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

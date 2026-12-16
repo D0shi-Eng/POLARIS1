@@ -1,0 +1,28 @@
+# تحديثات التبعيات: طلب دمج أسبوعي لكل منظومة، والإصدارات الصغرى والتصحيحية مجمّعة. كل طلب يمرّ ببوابات CI والفحص الأمني.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /desktop/host
+    schedule:
+      interval: weekly
+    groups:
+      rust-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /desktop/renderer
+    schedule:
+      interval: weekly
+    groups:
+      renderer-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /contracts
+    schedule:
+      interval: weekly
+    groups:
+      contracts-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

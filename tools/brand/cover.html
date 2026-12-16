@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1600px;height:800px;font-family:Inter,sans-serif;background:#0b1220;color:#e8eef8;overflow:hidden;position:relative}
+.bg{position:absolute;inset:0;background:radial-gradient(900px 520px at 22% 30%,rgba(76,155,240,.20),transparent 60%),radial-gradient(700px 500px at 88% 85%,rgba(62,207,142,.10),transparent 60%),linear-gradient(160deg,#0b1220 0%,#0f1a2e 55%,#0b1220 100%)}
+.stars{position:absolute;inset:0}
+.head{position:absolute;left:96px;top:92px;display:flex;align-items:center;gap:30px}
+.title{font-weight:800;font-size:104px;letter-spacing:.12em;line-height:1}
+.sub{position:absolute;left:96px;top:236px;font-size:30px;color:#b9c7dc;font-weight:400}
+.ar{position:absolute;left:96px;top:286px;max-width:900px;font-family:"Noto Kufi Arabic";font-size:27px;color:#9fb3cf;direction:rtl;unicode-bidi:isolate}
+.pillars{position:absolute;left:96px;top:362px;display:flex;gap:14px}
+.pill{border:1px solid rgba(140,175,220,.35);border-radius:999px;padding:8px 18px;font-size:19px;color:#cfe0f5;background:rgba(20,34,58,.6)}
+.arch{position:absolute;left:96px;right:96px;bottom:64px;height:262px;border:1px solid rgba(140,175,220,.22);border-radius:22px;background:rgba(14,24,42,.72);padding:26px 28px}
+.lbl{font-size:15px;letter-spacing:.16em;text-transform:uppercase;color:#7f95b5;margin-bottom:18px}
+.row{display:flex;align-items:stretch;gap:0}
+.box{flex:1;border:1px solid rgba(140,175,220,.30);border-radius:14px;padding:14px 16px;background:rgba(24,40,68,.75)}
+.box h4{font-size:19px;font-weight:600;color:#eaf2ff;margin-bottom:6px}
+.box p{font-size:16px;color:#a9bbd6;line-height:1.35}
+.box.gw{border-color:#4c9bf0;background:rgba(36,66,112,.55)}
+.arrow{width:34px;display:flex;align-items:center;justify-content:center;color:#4c9bf0;font-size:22px}
+.foot{display:flex;gap:14px;margin-top:14px}
+.chip{flex:1;border:1px dashed rgba(140,175,220,.30);border-radius:12px;padding:10px 14px;font-size:16px;color:#b6c7df}
+.chip b{color:#e3edfb;font-weight:600}
+</style></head><body>
+<div class="bg"></div>
+<svg class="stars" viewBox="0 0 1600 800" width="1600" height="800">
+  <g fill="#ffffff">
+    <circle cx="1180" cy="90" r="1.4" opacity=".7"/><circle cx="1320" cy="170" r="1.1" opacity=".5"/><circle cx="1460" cy="70" r="1.6" opacity=".8"/>
+    <circle cx="1060" cy="210" r="1" opacity=".5"/><circle cx="1500" cy="250" r="1.2" opacity=".6"/><circle cx="1240" cy="300" r=".9" opacity=".4"/>
+    <circle cx="980" cy="110" r="1" opacity=".45"/><circle cx="1400" cy="330" r="1.3" opacity=".55"/><circle cx="1120" cy="350" r=".8" opacity=".4"/>
+  </g>
+  <g transform="translate(1330 190)">
+    <circle r="120" fill="none" stroke="rgba(76,155,240,.16)" stroke-width="1"/>
+    <circle r="78" fill="none" stroke="rgba(76,155,240,.22)" stroke-width="1"/>
+    <path d="M0 -96 L11 -11 L96 0 L11 11 L0 96 L-11 11 L-96 0 L-11 -11 Z" fill="#4c9bf0" opacity=".95"/>
+    <circle r="15" fill="#0b1220"/>
+  </g>
+</svg>
+<div class="head">
+  <svg width="92" height="92" viewBox="0 0 32 32"><path d="M16 1.5 L18.9 13.1 L30.5 16 L18.9 18.9 L16 30.5 L13.1 18.9 L1.5 16 L13.1 13.1 Z" fill="#4c9bf0"/><circle cx="16" cy="16" r="2.6" fill="#0b1220"/></svg>
+  <div class="title">POLARIS</div>
+</div>
+<div class="sub">A local-first agentic desktop environment for Windows</div>
+<div class="ar">يعمل الوكلاء على جهازك، وكل فعل يمرّ ببوابة واحدة</div>
+<div class="pillars">
+  <span class="pill">One policy gateway</span><span class="pill">Approval for risky actions</span><span class="pill">Sandboxed execution</span><span class="pill">Verified deliverables</span><span class="pill">Arabic · English</span>
+</div>
+<div class="arch">
+  <div class="lbl">How a request flows</div>
+  <div class="row">
+    <div class="box"><h4>Composer</h4><p>React renderer · slash commands</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><h4>IPC gateway</h4><p>JSON Schema on every message</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><h4>Agent loop</h4><p>coordinator · 300 specialists · plan</p></div>
+    <div class="arrow">→</div>
+    <div class="box gw"><h4>Tool gateway</h4><p>capability · policy · budget · approval</p></div>
+    <div class="arrow">→</div>
+    <div class="box"><h4>Effects</h4><p>sandbox · browser · connectors · MCP</p></div>
+  </div>
+  <div class="foot">
+    <div class="chip"><b>Models</b> local servers, API keys, Codex and Claude CLIs</div>
+    <div class="chip"><b>Context engine</b> measure · /compact · checkpoints</div>
+    <div class="chip"><b>Token engine</b> deferred tools · dedup · /tokens</div>
+    <div class="chip"><b>SQLite</b> session log · hash-chained audit</div>
+  </div>
+</div>
+</body></html>
