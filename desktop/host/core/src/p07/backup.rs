@@ -105,7 +105,7 @@ pub fn sha256_file(path: &Path) -> MaintenanceResult<(String, u64)> {
         hasher.update(&buffer[..n]);
         total += n as u64;
     }
-    Ok((format!("{:x}", hasher.finalize()), total))
+    Ok((crate::digest::lower_hex(&hasher.finalize()), total))
 }
 
 /// ينشئ نسخة احتياطية مُتحقَّقًا منها من قاعدة مجلد البيانات.

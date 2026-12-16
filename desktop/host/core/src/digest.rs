@@ -3,8 +3,13 @@
 use sha2::{Digest, Sha256};
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest.iter().map(|b| format!("{b:02x}")).collect()
+    lower_hex(&Sha256::digest(bytes))
+}
+
+/// تمثيل سداسي صغير لبايتات خلاصة: sha2 0.11 لم يعد يعرّف LowerHex على ناتج الخلاصة،
+/// فتمرّ كل الخلاصات بهذه الدالة الواحدة.
+pub fn lower_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

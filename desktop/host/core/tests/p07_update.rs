@@ -21,7 +21,7 @@ fn artifact_file(dir: &std::path::Path) -> (std::path::PathBuf, String, u64) {
     let body = b"TEST FIXTURE installer bytes".repeat(100);
     std::fs::write(&path, &body).unwrap();
     use sha2::Digest;
-    (path, format!("{:x}", sha2::Sha256::digest(&body)), body.len() as u64)
+    (path, polaris_host_core::digest::lower_hex(&sha2::Sha256::digest(&body)), body.len() as u64)
 }
 
 fn manifest(version: &str, sha256: &str, bytes: u64) -> String {
