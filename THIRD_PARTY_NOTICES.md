@@ -81,7 +81,7 @@ Components: 255.
 | crates.io | foldhash | 0.2.0 | Zlib | https://github.com/orlp/foldhash |
 | crates.io | form_urlencoded | 1.2.3 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
 | crates.io | getrandom | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
-| crates.io | getrandom | 0.4.3 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
+| crates.io | getrandom | 0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | crates.io | glob | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-lang/glob |
 | crates.io | hashbrown | 0.17.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
 | crates.io | hashlink | 0.12.2 | MIT OR Apache-2.0 | https://github.com/djc/hashlink |
@@ -107,7 +107,7 @@ Components: 255.
 | crates.io | json-patch | 5.0.0 | MIT OR Apache-2.0 | https://github.com/idubrov/json-patch |
 | crates.io | jsonptr | 0.8.2 | MIT OR Apache-2.0 | https://github.com/chanced/jsonptr |
 | crates.io | keyboard-types | 0.8.3 | MIT OR Apache-2.0 | https://github.com/rust-windowing/keyboard-types |
-| crates.io | libc | 0.2.189 | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
+| crates.io | libc | 0.2.191 | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
 | crates.io | libsqlite3-sys | 0.40.0 | MIT | https://github.com/rusqlite/rusqlite |
 | crates.io | litemap | 0.8.3 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | crates.io | lock_api | 0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
