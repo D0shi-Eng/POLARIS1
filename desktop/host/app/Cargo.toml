@@ -34,7 +34,7 @@ sys-locale = "0.3"
 # ADR-019 D6: Credential Manager ونافذة إدخال النظام. نفس الإصدار الموجود أصلًا في
 # شجرة التبعيات عبر الإطار، بأضيق مجموعة ميزات تكفي هذه الدوال.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Security",

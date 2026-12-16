@@ -24,4 +24,4 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 # قراءة مفتاح حفظه المالك في POLARIS، للقياس على مزوّد بعيد حقيقي (POLARIS_P08_REAL_KEYS=1). قراءة فقط.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_Graphics_Gdi", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_Storage_Xps", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials", "Win32_Graphics_Gdi", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_Storage_Xps", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
