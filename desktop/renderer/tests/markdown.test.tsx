@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { Markdown } from "../src/ui/components/Markdown";
+import { inline, Markdown, parseMarkdown } from "../src/ui/components/Markdown";
 
 function render(source: string): HTMLElement {
   const host = document.createElement("div");
@@ -53,4 +53,31 @@ test("each block and list item takes its direction from most of its words, not i
   assert.deepEqual([...english.querySelectorAll(".md__list > li")].map((li) => li.getAttribute("dir")), ["ltr", "ltr"]);
   const mixed = render("Python احسب مجموع الأعداد بسرعة");
   assert.equal(mixed.querySelector(".md__p")?.getAttribute("dir"), "rtl", "an Arabic sentence that starts with an English word stays right-to-left");
+});
+
+// مراجعة أمنية 2026-12-16: ردّ النموذج يعرض نصًّا قد يشكّله محتوى محقون. ثلاثة أنماط كانت تربيعية (سطر مسافات بعد صفّ جدول،
+// عنوان بمسافات طويلة، سلسلة أرقام طويلة) فتجمّد الواجهة ثوانيَ. الحدّ هنا واسع لآلات CI، والنمط القديم يتجاوزه بأضعاف.
+test("adversarial model output parses in linear time (no regular-expression denial of service)", () => {
+  const n = 200_000;
+  const cases = ["a|b\n" + " ".repeat(n) + "x", "# a" + " ".repeat(n) + "b", "1".repeat(n) + "x", "1,".repeat(n / 2) + "x", "|:" + "-".repeat(n) + " ".repeat(n) + "x"];
+  for (const source of cases) {
+    const started = Date.now();
+    for (const block of parseMarkdown(source)) {
+      if ("text" in block && typeof block.text === "string") inline(block.text);
+    }
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 1_000, `${JSON.stringify(source.slice(0, 12))}… took ${elapsed} ms`);
+  }
+});
+
+test("the linear-time patterns keep the same rendering: tables, closing hashes and equations", () => {
+  assert.equal(parseMarkdown("| a | b |\n| :--- | ---: |\n| 1 | 2 |")[0]?.kind, "table");
+  assert.equal(parseMarkdown("a | b\n--- | ---\n1 | 2")[0]?.kind, "table");
+  assert.notEqual(parseMarkdown("a | b\n-- | --")[0]?.kind, "table");
+  const heading = parseMarkdown("## Title ##")[0];
+  assert.ok(heading !== undefined && "text" in heading && heading.text === "Title");
+  const plain = parseMarkdown("## C#")[0];
+  assert.ok(plain !== undefined && "text" in plain && plain.text === "C", "a trailing # is read as a closing mark, exactly as before");
+  const kept = parseMarkdown("## Title  ")[0];
+  assert.ok(kept !== undefined && "text" in kept && kept.text === "Title  ", "a heading without closing hashes is unchanged");
 });

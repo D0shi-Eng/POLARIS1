@@ -209,15 +209,42 @@ pub fn is_public(ip: IpAddr) -> bool {
             if let Some(mapped) = v6.to_ipv4_mapped() {
                 return is_public(IpAddr::V4(mapped));
             }
+            // صيغ تحمل IPv4 في بتّاتها: تُفحص بما تحمله، فلا يعبر 127.0.0.1 أو عنوان خاص في ثوب IPv6.
+            if let Some(embedded) = embedded_ipv4(v6) {
+                return is_public(IpAddr::V4(embedded));
+            }
             let s = v6.segments();
             !(v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
                 || (s[0] & 0xfe00) == 0xfc00
                 || (s[0] & 0xffc0) == 0xfe80
+                // المحلي القديم (site-local، أُبطل في RFC 3879) وما زالت بعض الأنظمة توجّهه داخليًّا.
+                || (s[0] & 0xffc0) == 0xfec0
+                // المتوافق القديم `::a.b.c.d` (RFC 4291 §2.5.5.1، مُبطل) وكل ::/96: لا وجهة عامّة فيه.
+                || s[..6].iter().all(|x| *x == 0)
+                // NAT64 للاستعمال المحلي `64:ff9b:1::/48` (RFC 8215): موضع IPv4 فيه يتبع طول البادئة، فالنطاق كله غير عام.
+                || (s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0x0001)
+                // SIIT `::ffff:0:a.b.c.d` (RFC 6052 §2.1 الملحق) ونطاق الإسقاط `100::/64` (RFC 6666).
+                || (s[..4].iter().all(|x| *x == 0) && s[4] == 0xffff && s[5] == 0)
+                || (s[0] == 0x0100 && s[1..4].iter().all(|x| *x == 0))
                 || s[0] == 0x2001 && s[1] == 0x0db8)
         }
     }
+}
+
+/// عنوان IPv4 تحمله صيغة IPv6 معروفة الموضع: NAT64 المعروف `64:ff9b::/96` (RFC 6052)، و6to4 `2002::/16` (RFC 3056، البتّات
+/// 16–48). لا شيء لغيرها.
+fn embedded_ipv4(v6: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
+    let s = v6.segments();
+    let from = |hi: u16, lo: u16| std::net::Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+    if s[0] == 0x0064 && s[1] == 0xff9b && s[2..6].iter().all(|x| *x == 0) {
+        return Some(from(s[6], s[7]));
+    }
+    if s[0] == 0x2002 {
+        return Some(from(s[1], s[2]));
+    }
+    None
 }
 
 impl ResolvedEndpoint {
@@ -320,6 +347,19 @@ mod tests {
             assert!(!is_public(ip.parse().unwrap()), "{ip} counted as public");
         }
         for ip in ["8.8.8.8", "1.1.1.1", "2606:4700::1111"] {
+            assert!(is_public(ip.parse().unwrap()), "{ip} counted as private");
+        }
+    }
+
+    /// مراجعة أمنية 2026-12-16: صيغ IPv6 تحمل عنوان IPv4 داخلها غير `::ffff:` (المتوافق القديم `::a.b.c.d`، وNAT64 `64:ff9b::/96`
+    /// و`64:ff9b:1::/48`، و6to4 `2002::/16`) كانت تُعدّ عامّة وهي تحمل 127.0.0.1 أو عنوانًا خاصًّا؛ ومثلها المحلي القديم `fec0::/10`.
+    #[test]
+    fn ipv6_forms_that_embed_a_private_ipv4_are_not_public() {
+        for ip in ["::127.0.0.1", "::10.0.0.1", "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b:1::c0a8:1", "2002:7f00:1::", "2002:a00:1::1", "2002:c0a8:101::", "fec0::1", "::ffff:0:7f00:1", "100::1"] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip} counted as public");
+        }
+        // ما يحمل عنوانًا عامًّا يبقى عامًّا.
+        for ip in ["64:ff9b::808:808", "2002:808:808::1", "2001:4860:4860::8888"] {
             assert!(is_public(ip.parse().unwrap()), "{ip} counted as private");
         }
     }

@@ -20,7 +20,17 @@ type Block =
 
 const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
 const TASK = /^\[( |x|X)\]\s+(.*)$/;
-const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+// بلا مجموعتي `\s*` متجاورتين: النمط السابق كان تربيعيًّا على سطر مسافات طويل (≈ 0.9 ث عند 50 ألف محرف)، والنصّ يأتي من
+// النموذج ويمكن لمحتوى محقون أن يشكّله. المعنى نفسه: خلايا `---` بنقطتي محاذاة اختياريتين، وأنبوب اختياري في الطرفين.
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*(?:\|\s*)?$/;
+
+/** وسم الإغلاق في عنوان (`## عنوان ##`) يُحذف بلا تعبير نمطي: `\s*#+\s*$` كان تربيعيًّا على عنوان فيه مسافات طويلة. */
+function stripClosingHashes(text: string): string {
+  const trimmed = text.trimEnd();
+  let end = trimmed.length;
+  while (end > 0 && trimmed[end - 1] === "#") end -= 1;
+  return end === trimmed.length ? text : trimmed.slice(0, end).trimEnd();
+}
 
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
@@ -47,7 +57,7 @@ export function parseMarkdown(source: string, maxLines = 4000): readonly Block[]
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading !== null) {
-      blocks.push({ kind: "heading", level: (heading[1] ?? "#").length, text: (heading[2] ?? "").replace(/\s*#+\s*$/, "") });
+      blocks.push({ kind: "heading", level: (heading[1] ?? "#").length, text: stripClosingHashes(heading[2] ?? "") });
       i += 1;
       continue;
     }
@@ -95,7 +105,9 @@ export function parseMarkdown(source: string, maxLines = 4000): readonly Block[]
  * معادلة حسابية داخل سطر (أرقام بينها = − + × ÷ /، والحدّ العريض **150,000 ريال** حدّ واحد): تُعزل اتجاهًا من اليسار
  * إلى اليمين، وإلا قلبها النصّ العربي فصارت «150,000 = 350,000 − 500,000» (قيس 2026-10-01).
  */
-const EQUATION = /(?:\*\*\d[^*]*\*\*|\d[\d,.]*%?)(?:\s*[=−\-+×÷/]\s*(?:\*\*\d[^*]*\*\*|\d[\d,.]*%?))+/g;
+// الرقم ذرّيّ (`(?=(…))\1` يمنع التراجع داخله)، ولا تبدأ مطابقة من داخل رقم: كان المسح تربيعيًّا على سلسلة أرقام طويلة
+// (≈ 3.4 ث عند 50 ألف رقم). المطابقات نفسها لكل معادلة يبدأ رقمها الأول بعد غير رقم.
+const EQUATION = /(?<![\d,.])(?:\*\*\d[^*]*\*\*|(?=(\d[\d,.]*%?))\1)(?:\s*[=−\-+×÷/]\s*(?:\*\*\d[^*]*\*\*|(?=(\d[\d,.]*%?))\2))+/g;
 
 /** السطر بمعادلاته معزولة الاتجاه، وما بينها تأكيد وشيفرة وروابط. */
 export function inline(text: string): ReactNode[] {
