@@ -65,6 +65,8 @@ pub struct SelectionFacts<'a> {
     pub candidates: usize,
     pub route_required: bool,
     pub helper: bool,
+    /// حجم مخططات الأدوات المؤجَّلة بالأحرف: ما لم يُرسل بفضل التحميل التدريجي (`tool_selection`).
+    pub deferred_schema_chars: usize,
 }
 
 pub fn selection_record(f: &SelectionFacts<'_>) -> Value {
@@ -80,6 +82,7 @@ pub fn selection_record(f: &SelectionFacts<'_>) -> Value {
             "candidates": f.candidates,
             "route_required": f.route_required,
             "helper": f.helper,
+            "deferred_schema_chars": f.deferred_schema_chars,
         }),
     )
 }
@@ -121,6 +124,12 @@ pub struct TurnFacts {
     pub conversation_chars: usize,
     pub offered_count: usize,
     pub routed: bool,
+    /// حجم مخططات الأدوات المعروضة في هذا النداء بالأحرف.
+    pub tool_schema_chars: usize,
+    /// ما وفّره حذف النواتج المكرّرة في المحادثة حتى هذا النداء، بالبايتات (تراكميّ).
+    pub deduped_bytes: u64,
+    /// نواتج أدوات قديمة قلّمتها الحلقة حتى هذا النداء (تراكميّ).
+    pub pruned_results: u32,
 }
 
 pub fn turn_record(f: &TurnFacts) -> Value {
@@ -136,6 +145,9 @@ pub fn turn_record(f: &TurnFacts) -> Value {
             "conversation_chars": f.conversation_chars,
             "offered_count": f.offered_count,
             "routed": f.routed,
+            "tool_schema_chars": f.tool_schema_chars,
+            "deduped_bytes": f.deduped_bytes,
+            "pruned_results": f.pruned_results,
         }),
     )
 }
@@ -201,11 +213,11 @@ mod tests {
     fn every_record_is_record_only_and_names_its_kind() {
         let offered = [tool("write_file")];
         let all = [
-            selection_record(&SelectionFacts { offered: &offered, deferred: 3, playbooks: 2, system_chars: 900, candidates: 5, route_required: true, helper: false }),
+            selection_record(&SelectionFacts { offered: &offered, deferred: 3, playbooks: 2, system_chars: 900, candidates: 5, route_required: true, helper: false, deferred_schema_chars: 0 }),
             loaded_record(2, &["web_search".into()], &offered, 1000),
             route_record(1, RouteDecision::Direct, 1),
             route_refused_record(0, 1),
-            turn_record(&TurnFacts { turn: 0, ok: true, input_tokens: 100, output_tokens: 20, tool_calls: 1, system_chars: 900, conversation_chars: 50, offered_count: 1, routed: false }),
+            turn_record(&TurnFacts { turn: 0, ok: true, input_tokens: 100, output_tokens: 20, tool_calls: 1, system_chars: 900, conversation_chars: 50, offered_count: 1, routed: false, tool_schema_chars: 0, deduped_bytes: 0, pruned_results: 0 }),
         ];
         for r in &all {
             assert_eq!(r["record_only"], true, "{r}");
@@ -217,13 +229,13 @@ mod tests {
     fn the_summary_counts_turns_tokens_loads_and_the_route_turn() {
         let offered = [tool("write_file"), tool("read_file")];
         let events = [
-            selection_record(&SelectionFacts { offered: &offered, deferred: 3, playbooks: 0, system_chars: 900, candidates: 5, route_required: true, helper: false }),
-            turn_record(&TurnFacts { turn: 0, ok: true, input_tokens: 100, output_tokens: 20, tool_calls: 1, system_chars: 900, conversation_chars: 50, offered_count: 2, routed: false }),
+            selection_record(&SelectionFacts { offered: &offered, deferred: 3, playbooks: 0, system_chars: 900, candidates: 5, route_required: true, helper: false, deferred_schema_chars: 0 }),
+            turn_record(&TurnFacts { turn: 0, ok: true, input_tokens: 100, output_tokens: 20, tool_calls: 1, system_chars: 900, conversation_chars: 50, offered_count: 2, routed: false, tool_schema_chars: 0, deduped_bytes: 0, pruned_results: 0 }),
             route_refused_record(0, 1),
-            turn_record(&TurnFacts { turn: 1, ok: true, input_tokens: 120, output_tokens: 10, tool_calls: 1, system_chars: 900, conversation_chars: 80, offered_count: 2, routed: false }),
+            turn_record(&TurnFacts { turn: 1, ok: true, input_tokens: 120, output_tokens: 10, tool_calls: 1, system_chars: 900, conversation_chars: 80, offered_count: 2, routed: false, tool_schema_chars: 0, deduped_bytes: 0, pruned_results: 0 }),
             route_record(1, RouteDecision::Direct, 1),
             loaded_record(2, &["web_search".into()], &offered, 1200),
-            turn_record(&TurnFacts { turn: 2, ok: false, input_tokens: 0, output_tokens: 0, tool_calls: 0, system_chars: 1200, conversation_chars: 90, offered_count: 3, routed: true }),
+            turn_record(&TurnFacts { turn: 2, ok: false, input_tokens: 0, output_tokens: 0, tool_calls: 0, system_chars: 1200, conversation_chars: 90, offered_count: 3, routed: true, tool_schema_chars: 0, deduped_bytes: 0, pruned_results: 0 }),
         ];
         let s = summarize(events.iter());
         assert_eq!((s.model_turns, s.failed_turns, s.input_tokens, s.output_tokens, s.tool_calls), (3, 1, 220, 30, 2));
@@ -237,8 +249,8 @@ mod tests {
         let a = [tool("a")];
         let b = [tool("b"), tool("c"), tool("d")];
         let events = [
-            selection_record(&SelectionFacts { offered: &b, deferred: 0, playbooks: 0, system_chars: 1, candidates: 0, route_required: false, helper: true }),
-            selection_record(&SelectionFacts { offered: &a, deferred: 0, playbooks: 0, system_chars: 1, candidates: 0, route_required: false, helper: false }),
+            selection_record(&SelectionFacts { offered: &b, deferred: 0, playbooks: 0, system_chars: 1, candidates: 0, route_required: false, helper: true, deferred_schema_chars: 0 }),
+            selection_record(&SelectionFacts { offered: &a, deferred: 0, playbooks: 0, system_chars: 1, candidates: 0, route_required: false, helper: false, deferred_schema_chars: 0 }),
         ];
         assert_eq!(summarize(events.iter()).initial_offered, 1);
     }

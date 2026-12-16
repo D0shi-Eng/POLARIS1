@@ -199,6 +199,10 @@ const AUTHORITATIVE_OPERATIONS = [
   "memory.semantic.status",
   "memory.semantic.set",
   "memory.semantic.test",
+  "conversation.context",
+  "conversation.compact",
+  "conversation.restore",
+  "usage.efficiency",
 ] as const;
 
 async function loadGenerator(): Promise<GeneratorModule> {

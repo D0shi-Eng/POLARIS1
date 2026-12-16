@@ -176,9 +176,13 @@
         "github.disconnect",
         "memory.semantic.status",
         "memory.semantic.set",
-        "memory.semantic.test"
+        "memory.semantic.test",
+        "conversation.context",
+        "conversation.compact",
+        "conversation.restore",
+        "usage.efficiency"
       ],
-      "description": "Closed operation set. An arbitrary operation name is unrepresentable, not merely rejected at runtime. The five desktop.* members were added additively at 1.1 (ADR-017); the nineteen provider.*, model.*, project.* and context.* members were added additively at 1.2 (ADR-019); the ten mission.*, task.*, agent.*, claim.* and evidence.* members were added additively at 1.3 (ADR-021); the twelve skill.*, tool.*, mcp.* and approval.* members were added additively at 1.4 (ADR-023); the twelve memory.*, browser.session.*, computer.session.*, computer.window.* and computer.target.* members were added additively at 1.5 (ADR-025). The twenty-eight connector.*, usage.*, budget.*, pricing.*, observability.*, diagnostics.* and config.* members were added additively at 1.6 (ADR-026). The thirty-two workspace.*, attachment.*, artifact.*, execution.*, mission.model.set, schedule.*, oauth.*, voice.transcribe, share.*, publish.*, skill.package.*, device.* and integration.settings.set members were added additively at 1.7 (ADR-028), and the four conversation.* members were added additively at 1.7 later (ADR-029), and agent.catalog and mission.specialist.set later still (ADR-030). The set is no more open than it was at 1.0. The four provider.catalog, provider.credential.put, provider.custom.save and provider.custom.delete members were added additively at 1.7 later still (ADR-037). The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042)."
+      "description": "Closed operation set. An arbitrary operation name is unrepresentable, not merely rejected at runtime. The five desktop.* members were added additively at 1.1 (ADR-017); the nineteen provider.*, model.*, project.* and context.* members were added additively at 1.2 (ADR-019); the ten mission.*, task.*, agent.*, claim.* and evidence.* members were added additively at 1.3 (ADR-021); the twelve skill.*, tool.*, mcp.* and approval.* members were added additively at 1.4 (ADR-023); the twelve memory.*, browser.session.*, computer.session.*, computer.window.* and computer.target.* members were added additively at 1.5 (ADR-025). The twenty-eight connector.*, usage.*, budget.*, pricing.*, observability.*, diagnostics.* and config.* members were added additively at 1.6 (ADR-026). The thirty-two workspace.*, attachment.*, artifact.*, execution.*, mission.model.set, schedule.*, oauth.*, voice.transcribe, share.*, publish.*, skill.package.*, device.* and integration.settings.set members were added additively at 1.7 (ADR-028), and the four conversation.* members were added additively at 1.7 later (ADR-029), and agent.catalog and mission.specialist.set later still (ADR-030). The set is no more open than it was at 1.0. The four provider.catalog, provider.credential.put, provider.custom.save and provider.custom.delete members were added additively at 1.7 later still (ADR-037). The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042). The four conversation.context, conversation.compact, conversation.restore and usage.efficiency members were added additively at 1.7 later still (context and token efficiency engines)."
     },
     "RequestEnvelope": {
       "title": "RequestEnvelope",
@@ -322,6 +326,8 @@
                   "github.disconnect",
                   "memory.semantic.set",
                   "memory.semantic.test",
+                  "conversation.compact",
+                  "conversation.restore",
                   "conversation.update",
                   "conversation.delete",
                   "project.delete",
@@ -3627,6 +3633,94 @@
             "properties": {
               "payload": {
                 "$ref": "./desktop-p08-request.v1.schema.json#/$defs/MemorySemanticTestRequestV1"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "ربط conversation.context بحمولتها. الحمولة مغلقة.",
+          "if": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "const": "conversation.context"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "payload": {
+                "$ref": "./desktop-p08-request.v1.schema.json#/$defs/ConversationContextRequestV1"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "ربط conversation.compact بحمولتها. الحمولة مغلقة.",
+          "if": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "const": "conversation.compact"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "payload": {
+                "$ref": "./desktop-p08-request.v1.schema.json#/$defs/ConversationCompactRequestV1"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "ربط conversation.restore بحمولتها. الحمولة مغلقة.",
+          "if": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "const": "conversation.restore"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "payload": {
+                "$ref": "./desktop-p08-request.v1.schema.json#/$defs/ConversationRestoreRequestV1"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "ربط usage.efficiency بحمولتها. الحمولة مغلقة.",
+          "if": {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "const": "usage.efficiency"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "payload": {
+                "$ref": "./desktop-p08-request.v1.schema.json#/$defs/UsageEfficiencyRequestV1"
               }
             }
           }

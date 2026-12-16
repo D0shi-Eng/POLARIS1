@@ -250,18 +250,9 @@ impl ConversationService {
             Some((thread, _, _)) => thread,
             None => self.begin(mission_id)?,
         };
-        let turns = self.turns(&thread_id);
-        let (last_id, last_seq, _, _) = turns.last().cloned().ok_or(ConversationError::UnknownMission)?;
-        if p03.cancellation.is_running(&last_id) {
-            return Err(ConversationError::StillRunning);
-        }
+        let (last_id, last_seq) = self.idle_last_turn(&thread_id)?;
         let root = p03.repository.load(&thread_id).map_err(|_| ConversationError::UnknownMission)?;
         let last = p03.repository.load(&last_id).map_err(|_| ConversationError::UnknownMission)?;
-        match last.mission.state {
-            MissionState::WaitingForApproval => return Err(ConversationError::AwaitingDecision),
-            MissionState::Planning | MissionState::Ready | MissionState::Running | MissionState::Verifying => return Err(ConversationError::StillRunning),
-            _ => {}
-        }
 
         // الهدف رسالة المستخدم وحدها (خطة 2026-10-07، ADR-041): الأدوار السابقة في سجلّ جلسة المحادثة، يقرؤها زمن التشغيل
         // محادثةً كما هي. قِيس قبلها أن لصقها هنا (بحدّ 7900 حرف) لوّث العنوان ومطابقة المتخصّص واستعلام الذاكرة والعقد.
@@ -304,6 +295,22 @@ impl ConversationService {
             p03.close_superseded(&last_id);
         }
         Ok(ContinueResult { thread_id, mission_id: new_id, seq })
+    }
+
+    /// آخر دور في المحادثة وترتيبه، بشرط ألّا يكون جاريًا ولا ينتظر قرارًا: ما يُضاف إلى المحادثة أو يُغيّر سياقها لا يقع أثناء دور.
+    /// محادثة بلا أدوار مسجّلة: المهمّة نفسها دورها الوحيد.
+    pub(crate) fn idle_last_turn(&self, thread_id: &str) -> Result<(String, i64), ConversationError> {
+        let p03 = self.runtime()?;
+        let (last_id, last_seq) = self.turns(thread_id).last().map(|(id, seq, _, _)| (id.clone(), *seq)).unwrap_or_else(|| (thread_id.to_string(), 0));
+        if p03.cancellation.is_running(&last_id) {
+            return Err(ConversationError::StillRunning);
+        }
+        let last = p03.repository.load(&last_id).map_err(|_| ConversationError::UnknownMission)?;
+        match last.mission.state {
+            MissionState::WaitingForApproval => Err(ConversationError::AwaitingDecision),
+            MissionState::Planning | MissionState::Ready | MissionState::Running | MissionState::Verifying => Err(ConversationError::StillRunning),
+            _ => Ok((last_id, last_seq)),
+        }
     }
 
     /// إصلاح الإقلاع (E-3): كل دور محجوب يليه دور أحدث في محادثته تُغلق خطواته المفتوحة. متكرّر بلا أثر ثانٍ.

@@ -199,6 +199,10 @@ test("P01-IPC-002 the operation enum is closed: the six frozen members, the five
       "memory.semantic.status",
       "memory.semantic.set",
       "memory.semantic.test",
+      "conversation.context",
+      "conversation.compact",
+      "conversation.restore",
+      "usage.efficiency",
     ],
   );
 });

@@ -192,6 +192,18 @@
     },
     {
       "$ref": "#/$defs/MemorySemanticTestRequestV1"
+    },
+    {
+      "$ref": "#/$defs/ConversationContextRequestV1"
+    },
+    {
+      "$ref": "#/$defs/ConversationCompactRequestV1"
+    },
+    {
+      "$ref": "#/$defs/ConversationRestoreRequestV1"
+    },
+    {
+      "$ref": "#/$defs/UsageEfficiencyRequestV1"
     }
   ],
   "$defs": {
@@ -1318,6 +1330,69 @@
       "required": [],
       "properties": {},
       "description": "Deletes the stored GitHub token. Revoking it on GitHub stays the user's action."
+    },
+    "ConversationContextRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "./common/ids.schema.json#/$defs/Uuid"
+        }
+      },
+      "description": "Measures the conversation's context against the window of the model its next turn routes to, with the sources of its size and its checkpoints. Reads the session log only."
+    },
+    "ConversationCompactRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "./common/ids.schema.json#/$defs/Uuid"
+        },
+        "keep_turns": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "User turns kept verbatim after the digest. Default 1."
+        }
+      },
+      "description": "Folds everything before the last keep_turns user messages into one structured digest the host writes from the session log, without a model call. The original events stay in the session log. Refused while a turn is running or waiting for a decision."
+    },
+    "ConversationRestoreRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "checkpoint_seq"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "./common/ids.schema.json#/$defs/Uuid"
+        },
+        "checkpoint_seq": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "description": "Returns the conversation's context to what it was before a checkpoint by revoking that checkpoint and every later one. Appends a record; nothing is deleted."
+    },
+    "UsageEfficiencyRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "./common/ids.schema.json#/$defs/Uuid"
+        }
+      },
+      "description": "Reports the conversation's model token use as reported by providers, estimates where a provider reported none, the savings measured by the host, and the sources of waste."
     }
   }
 }

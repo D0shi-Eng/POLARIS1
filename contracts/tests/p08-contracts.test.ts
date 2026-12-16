@@ -133,6 +133,29 @@ const REQUESTS: Readonly<Record<Phase08Operation, unknown>> = {
   "memory.semantic.status": {},
   "memory.semantic.set": { enabled: true, endpoint: "http://127.0.0.1:8090/v1", model: "nomic-embed-text-v1.5", min_similarity: 0.6, query_prefix: "search_query: ", document_prefix: "search_document: " },
   "memory.semantic.test": {},
+  "conversation.context": { mission_id: MISSION },
+  "conversation.compact": { mission_id: MISSION, keep_turns: 1 },
+  "conversation.restore": { mission_id: MISSION, checkpoint_seq: 12 },
+  "usage.efficiency": { mission_id: MISSION },
+};
+
+const USAGE = {
+  messages: 9,
+  bytes: 48_000,
+  estimated_tokens: 12_000,
+  estimate_method: "UTF8_BYTES_DIV_4_CALIBRATED",
+  calibration_permille: 1000,
+  budget_tokens: 32_768,
+  budget_source: "MODEL_WINDOW",
+  percent: 36,
+  level: "OK",
+  auto_compact_percent: 80,
+  last_reported_input_tokens: 11_480,
+  categories: [{ category: "tool_output", messages: 4, bytes: 40_000 }],
+  largest: [{ category: "tool_output", tool: "read_file", bytes: 20_000 }],
+  duplicate_tool_outputs: 1,
+  duplicate_bytes: 9_000,
+  active_summaries: 0,
 };
 
 const RESULTS: Readonly<Record<Phase08Operation, unknown>> = {
@@ -247,13 +270,35 @@ const RESULTS: Readonly<Record<Phase08Operation, unknown>> = {
   "memory.semantic.status": { enabled: true, endpoint: "http://127.0.0.1:8090/v1", model: "nomic-embed-text-v1.5", min_similarity: 0.6, query_prefix: "search_query: ", document_prefix: "search_document: ", active: true, retrievals: 3, failures: 0 },
   "memory.semantic.set": { enabled: false, endpoint: null, model: null, min_similarity: 0.6, query_prefix: "", document_prefix: "", active: false, retrievals: 0, failures: 0 },
   "memory.semantic.test": { outcome: "OK", dimensions: 768, duration_ms: 14 },
+  "conversation.context": {
+    context: { model_id: "local:qwen", window_known: true, usage: USAGE, checkpoints: [{ seq: 12, created_at: "2026-12-16T10:00:00Z", covers_to: 11, method: "STRUCTURED", trigger: "MANUAL", chars: 2400, revoked: false }] },
+  },
+  "conversation.compact": { compaction: { checkpoint_seq: 13, covered_events: 11, kept_turns: 1, before: USAGE, after: { ...USAGE, bytes: 9_000, estimated_tokens: 2_250, percent: 6 }, digest_chars: 2400 } },
+  "conversation.restore": { restore: { revoked: [12, 13], before: USAGE, after: USAGE } },
+  "usage.efficiency": {
+    efficiency: {
+      model_calls: 3,
+      reported_input_tokens: 9000,
+      reported_output_tokens: 400,
+      unreported_calls: 1,
+      estimated_unreported_input_tokens: 2200,
+      models: [{ model_id: "local:qwen", calls: 3, input_tokens: 9000, output_tokens: 400, unreported_calls: 1 }],
+      agents: [{ agent_id: "coordinator", calls: 3, input_tokens: 9000, output_tokens: 400 }],
+      tools: [{ tool: "read_file", calls: 2, failed: 0, output_bytes: 8000, estimated_tokens: 2000 }],
+      composition: { turns_measured: 3, system_tokens: 1500, tool_schema_tokens: 2000, conversation_tokens: 5000 },
+      savings: { deferred_tool_tokens: 6000, deduplicated_tokens: 1000, compaction_tokens: 0, total_tokens: 7000, method: "MEASURED_SIZES_DIV_4" },
+      waste: [{ kind: "REPEATED_TOOL_OUTPUT", detail: "read_file returned the same output 2 times", estimated_tokens: 1000 }],
+    },
+    turns: 2,
+  },
 };
 
 test("P08-CT-001 the Phase-08 vocabulary in code, schema, envelope and registry is one list", () => {
   // 32 عند إغلاق Phase-08، و4 عمليات محادثة أُضيفت بعده إضافةً بحتة (ADR-029)، ثم كتالوج الوكلاء وتثبيت المتخصّص (ADR-030)، ثم إدارة المحادثات والمشاريع (ADR-031)، ثم «تذكّر هذا» (ADR-032)، ثم البحث في المحادثات.
   // ثم عارض التتبّع وقبول إعادة تعريف أداة MCP (ADR-041)، ثم إرفاق مخرَج سابق من «المكتبة» (attachment.artifact.stage، مكافأة Manus 2026-10-20).
   // ثم إعداد الاسترجاع الدلالي للذاكرة (PHASE-12 بقرار المالك: status وset وtest).
-  assert.equal(PHASE08_OPERATIONS.length, 63);
+  // ثم محرّك السياق ومحرّك ترشيد الرموز (conversation.context وcompact وrestore، وusage.efficiency).
+  assert.equal(PHASE08_OPERATIONS.length, 67);
   assert.deepEqual([...schemaEnum("desktop-operation.schema.json", "Phase08DesktopOperation")], [...PHASE08_OPERATIONS]);
   const envelope = [...schemaEnum("ipc-envelope.v1.schema.json", "Operation")];
   const start = envelope.indexOf(PHASE06_OPERATIONS[PHASE06_OPERATIONS.length - 1] as string) + 1;
@@ -390,6 +435,13 @@ test("ADR-042 a search key or a GitHub token is accepted only in its own field o
   assert.equal(validatePhase08RequestPayload("web.search.credential.put", { provider: "BRAVE", api_key: null }).ok, true, "clearing the key must be possible");
   assert.equal(validatePhase08RequestPayload("web.search.credential.put", { provider: "SEARXNG", api_key: "x".repeat(20) }).ok, false, "a key for a provider that takes none");
   assert.equal(validatePhase08RequestPayload("mission.rating.set", { mission_id: MISSION, rating: 6 }).ok, false);
+  // محرّك السياق: الأدوار المحفوظة بين 0 و5، ونقطة الاستعادة رقم حدث موجب، ولا حقل خارج العقد.
+  assert.equal(validatePhase08RequestPayload("conversation.compact", { mission_id: MISSION, keep_turns: 6 }).ok, false);
+  assert.equal(validatePhase08RequestPayload("conversation.compact", { mission_id: MISSION, model: "x" }).ok, false);
+  assert.equal(validatePhase08RequestPayload("conversation.restore", { mission_id: MISSION, checkpoint_seq: 0 }).ok, false);
+  assert.equal(validatePhase08RequestPayload("conversation.context", {}).ok, false);
+  assert.equal(validatePhase08ResultPayload("conversation.context", { context: { model_id: null, window_known: false, usage: { ...USAGE, level: "FINE" }, checkpoints: [] } }).ok, false);
+  assert.equal(validatePhase08ResultPayload("usage.efficiency", { efficiency: { ...(RESULTS["usage.efficiency"] as { efficiency: object }).efficiency, savings: { deferred_tool_tokens: 1, deduplicated_tokens: 0, compaction_tokens: 0, total_tokens: 1, method: "GUESSED" } }, turns: 1 }).ok, false);
   assert.equal(validatePhase08ResultPayload("github.status", { connected: true, secure_store_available: true, token }).ok, false, "a token crossed back");
 });
 

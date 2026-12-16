@@ -15,6 +15,7 @@ pub mod clock;
 pub mod contract;
 pub mod completion;
 pub mod conflict;
+pub mod context;
 pub mod denial_policy;
 pub mod evidence;
 pub mod fulfilment;

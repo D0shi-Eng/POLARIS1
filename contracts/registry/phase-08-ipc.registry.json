@@ -1830,6 +1830,122 @@
       },
       "routing_status": "ROUTED",
       "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "conversation.context",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/ConversationContextRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/ConversationContextResultV1",
+      "owner": "ConversationService",
+      "effect": "READ_ONLY",
+      "effect_class": "READ",
+      "idempotency": "NOT_REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "conversation.compact",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/ConversationCompactRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/ConversationCompactResultV1",
+      "owner": "ConversationService",
+      "effect": "SIDE_EFFECTING",
+      "effect_class": "WRITE_LOCAL_DATA",
+      "idempotency": "REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "conversation.restore",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/ConversationRestoreRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/ConversationRestoreResultV1",
+      "owner": "ConversationService",
+      "effect": "SIDE_EFFECTING",
+      "effect_class": "WRITE_LOCAL_DATA",
+      "idempotency": "REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "usage.efficiency",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/UsageEfficiencyRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/UsageEfficiencyResultV1",
+      "owner": "ConversationService",
+      "effect": "READ_ONLY",
+      "effect_class": "READ",
+      "idempotency": "NOT_REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
     }
   ]
 }

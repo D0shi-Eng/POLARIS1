@@ -503,7 +503,7 @@ impl MissionRuntime {
         let profile = if scope.helper { None } else { self.user_profile.clone() };
         let system = system_for(&today, mode, &tools, brief.as_deref(), candidates.as_deref(), scope.helper, profile.as_deref());
         // P0: ما عُرض على النموذج وحجمه، مرّة لكل حلقة (أسماء وأعداد فقط).
-        let selection = measure::SelectionFacts { offered: &tools, deferred: deferred.len(), playbooks: playbooks.len(), system_chars: system.chars().count(), candidates: if candidates.is_some() { self.offered_agents.len() } else { 0 }, route_required: !routed, helper: scope.helper };
+        let selection = measure::SelectionFacts { offered: &tools, deferred: deferred.len(), playbooks: playbooks.len(), system_chars: system.chars().count(), candidates: if candidates.is_some() { self.offered_agents.len() } else { 0 }, route_required: !routed, helper: scope.helper, deferred_schema_chars: measure::tool_schema_chars(&deferred) };
         self.log_event(scope.sub(), SessionKind::HostNote, AuthorityClass::TrustedRuntimeFact, measure::selection_record(&selection));
         Ok(LoopRun {
             names,
@@ -648,6 +648,9 @@ impl MissionRuntime {
             conversation_chars: run.convo.chars(),
             offered_count: run.offers.len(),
             routed: run.routed,
+            tool_schema_chars: measure::tool_schema_chars(&run.tools),
+            deduped_bytes: run.convo.deduped_bytes(),
+            pruned_results: run.convo.pruned(),
         };
         self.log_event(scope.sub(), SessionKind::HostNote, AuthorityClass::TrustedRuntimeFact, measure::turn_record(&turn));
         // W-2: معايرة التقدير بما بلّغه الخادم لهذا الطلب نفسه (التعليمة والأدوات والمحادثة كما أُرسلت). النسبة لا تنخفض.

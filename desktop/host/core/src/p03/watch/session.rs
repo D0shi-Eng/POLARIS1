@@ -357,10 +357,14 @@ pub fn rebuild(events: &[SessionEvent]) -> Rebuilt {
     // العقدة التي نُسب إليها آخر نتيجة لكل استدعاء: الموافقة مربوطة بها.
     let mut result_tasks: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut last_seq = 0;
+    // استعادة السياق (محرّك السياق): ملخّص ألغاه سجلّ استعادة لاحق لا يُطبَّق، فتعود الرسائل التي غطّاها كما كانت. الإلغاء
+    // حدث يُلحق ولا يُحذف شيء؛ السلسلة تبقى سليمة.
+    let revoked = revoked_summaries(events);
     for event in events {
         last_seq = event.seq;
         let text = event.payload.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
         match event.kind {
+            SessionKind::Summary if revoked.contains(&event.seq) => {}
             // G2 (2026-10-14): سجلّ للقياس وحده (قائمة المرشحين واختيار الوكيل) لا يدخل المحادثة عند إعادة بنائها.
             SessionKind::HostNote if event.payload.get("record_only").and_then(Value::as_bool) == Some(true) => {}
             SessionKind::UserMessage | SessionKind::HostNote => built.push((event.seq, ChatMessage::text(Role::User, text))),
@@ -449,6 +453,20 @@ pub fn rebuild(events: &[SessionEvent]) -> Rebuilt {
     Rebuilt { messages: built.into_iter().map(|(_, m)| m).collect(), open_calls, last_seq }
 }
 
+/// مفتاح سجلّ الاستعادة في حمولة ملاحظة مضيف `record_only`: أرقام الملخّصات الملغاة.
+pub const CONTEXT_RESTORE_KEY: &str = "context_restore";
+
+/// أرقام الملخّصات التي ألغاها سجلّ استعادة لاحق لها في الجلسة نفسها.
+pub fn revoked_summaries(events: &[SessionEvent]) -> std::collections::HashSet<i64> {
+    let mut revoked = std::collections::HashSet::new();
+    for event in events.iter().filter(|e| e.kind == SessionKind::HostNote) {
+        let Some(list) = event.payload.get(CONTEXT_RESTORE_KEY).and_then(|r| r.get("revokes")).and_then(Value::as_array) else { continue };
+        // لا يُلغي سجلٌّ ملخّصًا جاء بعده: الاستعادة تخصّ ما سبقها.
+        revoked.extend(list.iter().filter_map(Value::as_i64).filter(|seq| *seq < event.seq));
+    }
+    revoked
+}
+
 /// نتيجة أداة تُعرض نصًّا: صيغة الأدوات النصّية، أو نتيجة غُطّي استدعاؤها بملخّص.
 fn orphan_text(payload: &Value, text: &str) -> String {
     let name = payload.get("name").and_then(Value::as_str).unwrap_or("tool");
@@ -500,6 +518,29 @@ mod tests {
         assert_eq!(rebuilt.messages.len(), 2);
         assert!(rebuilt.messages[0].text.starts_with("[SUMMARY"));
         assert_eq!(rebuilt.messages[1].text, "the total is 3");
+    }
+
+    #[test]
+    fn a_restore_record_revokes_an_earlier_summary_and_brings_back_what_it_covered() {
+        let mut events = vec![
+            event(1, SessionKind::UserMessage, json!({ "text": "first request" })),
+            event(2, SessionKind::AssistantMessage, json!({ "text": "first answer" })),
+            event(3, SessionKind::UserMessage, json!({ "text": "second request" })),
+        ];
+        let mut summary = event(4, SessionKind::Summary, json!({ "text": "digest of the first turn" }));
+        summary.parent_seq = Some(2);
+        events.push(summary);
+        assert_eq!(rebuild(&events).messages.len(), 2, "the summary replaces the first turn");
+        events.push(event(5, SessionKind::HostNote, json!({ "text": "[POLARIS] context restore", "record_only": true, CONTEXT_RESTORE_KEY: { "revokes": [4] } })));
+        let texts: Vec<String> = rebuild(&events).messages.into_iter().map(|m| m.text).collect();
+        assert_eq!(texts, vec!["first request", "first answer", "second request"]);
+        // سجلّ لا يُلغي ملخّصًا يأتي بعده.
+        let mut later = events.clone();
+        let mut again = event(6, SessionKind::Summary, json!({ "text": "a newer digest" }));
+        again.parent_seq = Some(2);
+        later.push(again);
+        later.push(event(7, SessionKind::HostNote, json!({ "record_only": true, CONTEXT_RESTORE_KEY: { "revokes": [9] } })));
+        assert!(rebuild(&later).messages[0].text.contains("a newer digest"));
     }
 
     #[test]

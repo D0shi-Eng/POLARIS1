@@ -331,9 +331,13 @@
         "github.disconnect",
         "memory.semantic.status",
         "memory.semantic.set",
-        "memory.semantic.test"
+        "memory.semantic.test",
+        "conversation.context",
+        "conversation.compact",
+        "conversation.restore",
+        "usage.efficiency"
       ],
-      "description": "The forty-three Phase-08 operations added by IPCEnvelopeV1 1.7 (the four conversation.* members later, ADR-029; agent.catalog and mission.specialist.set later still, ADR-030; conversation.update, conversation.delete and project.delete after them, ADR-031; memory.remember, ADR-032; conversation.search, ADR-031). There is no execution.command, execution.python, workspace.write, browser.execute, oauth.token.get or email.send: the renderer attaches files, reads workspaces, artifacts and runs, edits schedules, connections, grants and settings, and decides what waits for its decision. Commands, Python, browsing and workspace writes have exactly one caller, the trusted mission runtime, and exactly one path, the tool gateway. The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042)."
+      "description": "The forty-three Phase-08 operations added by IPCEnvelopeV1 1.7 (the four conversation.* members later, ADR-029; agent.catalog and mission.specialist.set later still, ADR-030; conversation.update, conversation.delete and project.delete after them, ADR-031; memory.remember, ADR-032; conversation.search, ADR-031). There is no execution.command, execution.python, workspace.write, browser.execute, oauth.token.get or email.send: the renderer attaches files, reads workspaces, artifacts and runs, edits schedules, connections, grants and settings, and decides what waits for its decision. Commands, Python, browsing and workspace writes have exactly one caller, the trusted mission runtime, and exactly one path, the tool gateway. The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042). The four conversation.context, conversation.compact, conversation.restore and usage.efficiency members follow (context and token efficiency engines)."
     }
   }
 }

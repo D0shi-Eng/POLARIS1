@@ -20,7 +20,7 @@ use super::service::Phase08;
 use super::workspace::{Access, MAX_FILE_BYTES};
 
 /// العمليات التي يملكها Phase-08. مغلقة ومطابقة للسجل.
-pub const OPERATIONS: [&str; 63] = [
+pub const OPERATIONS: [&str; 67] = [
     "workspace.list",
     "workspace.preview",
     "workspace.export",
@@ -88,6 +88,11 @@ pub const OPERATIONS: [&str; 63] = [
     "memory.semantic.status",
     "memory.semantic.set",
     "memory.semantic.test",
+    // محرّك السياق ومحرّك ترشيد الرموز (2026-12-16): قياس وضغط واستعادة لسياق المحادثة، وتقرير الرموز. لا عملية تشغّل أداة أو نموذجًا.
+    "conversation.context",
+    "conversation.compact",
+    "conversation.restore",
+    "usage.efficiency",
 ];
 
 /// أسماء يحرسها هذا الملف بالاسم: وجود أحدها يعني أن للعارض مسارًا إلى أثر لا يمرّ بالبوابة.
@@ -175,6 +180,10 @@ pub fn handle(p08: &Phase08, operation: &str, payload: &Value) -> Result<Value, 
             let message = text(payload, "message")?;
             Ok(json!(p08.conversations.continue_thread(mission, message).map_err(conversation_error)?))
         }
+        "conversation.context" => super::context_ops::context(p08, payload),
+        "conversation.compact" => super::context_ops::compact(p08, payload),
+        "conversation.restore" => super::context_ops::restore(p08, payload),
+        "usage.efficiency" => super::context_ops::token_efficiency(p08, payload),
         "conversation.get" => {
             let mission = text(payload, "mission_id")?;
             Ok(json!({ "conversation": p08.conversations.view(mission).map_err(conversation_error)? }))

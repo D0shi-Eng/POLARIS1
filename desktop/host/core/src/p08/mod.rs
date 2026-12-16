@@ -6,6 +6,7 @@ pub mod artifacts;
 pub mod attachments;
 pub mod browser;
 pub mod contract_probe;
+pub mod context_ops;
 pub mod conversation;
 pub mod execution;
 pub mod intake;

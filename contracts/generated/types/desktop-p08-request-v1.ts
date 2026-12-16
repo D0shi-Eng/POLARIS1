@@ -70,7 +70,11 @@ export type DesktopPhase08RequestPayloadV1 =
   | GitHubDisconnectRequestV1
   | MemorySemanticStatusRequestV1
   | MemorySemanticSetRequestV1
-  | MemorySemanticTestRequestV1;
+  | MemorySemanticTestRequestV1
+  | ConversationContextRequestV1
+  | ConversationCompactRequestV1
+  | ConversationRestoreRequestV1
+  | UsageEfficiencyRequestV1;
 /**
  * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
@@ -617,3 +621,32 @@ export interface MemorySemanticSetRequestV1 {
  * Embeds one fixed sentence with the saved server; no memory is read or sent.
  */
 export interface MemorySemanticTestRequestV1 {}
+/**
+ * Measures the conversation's context against the window of the model its next turn routes to, with the sources of its size and its checkpoints. Reads the session log only.
+ */
+export interface ConversationContextRequestV1 {
+  mission_id: Uuid;
+}
+/**
+ * Folds everything before the last keep_turns user messages into one structured digest the host writes from the session log, without a model call. The original events stay in the session log. Refused while a turn is running or waiting for a decision.
+ */
+export interface ConversationCompactRequestV1 {
+  mission_id: Uuid;
+  /**
+   * User turns kept verbatim after the digest. Default 1.
+   */
+  keep_turns?: number;
+}
+/**
+ * Returns the conversation's context to what it was before a checkpoint by revoking that checkpoint and every later one. Appends a record; nothing is deleted.
+ */
+export interface ConversationRestoreRequestV1 {
+  mission_id: Uuid;
+  checkpoint_seq: number;
+}
+/**
+ * Reports the conversation's model token use as reported by providers, estimates where a provider reported none, the savings measured by the host, and the sources of waste.
+ */
+export interface UsageEfficiencyRequestV1 {
+  mission_id: Uuid;
+}

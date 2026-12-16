@@ -562,7 +562,8 @@ impl DesktopHost {
             | "skill.package.import" | "device.export" | "device.import" | "integration.settings.set" | "conversation.begin"
             | "conversation.continue" | "conversation.get" | "conversation.index" | "agent.catalog" | "mission.specialist.set" | "conversation.update" | "conversation.delete" | "project.delete" | "memory.remember" | "conversation.search" | "mission.trace" | "mcp.tool.accept_redefinition"
             | "web.search.status" | "web.search.credential.put" | "web.search.test" | "mission.rating.set" | "mission.note.add" | "memory.semantic.status" | "memory.semantic.set" | "memory.semantic.test"
-            | "github.status" | "github.connect" | "github.disconnect" => match &self.phase08 {
+            | "github.status" | "github.connect" | "github.disconnect"
+            | "conversation.context" | "conversation.compact" | "conversation.restore" | "usage.efficiency" => match &self.phase08 {
                 Some(p) => crate::p08::ipc::handle(p, operation, payload),
                 None => Err(HostError::new(
                     crate::ipc::errors::DesktopErrorCategory::ConfigUnavailable,

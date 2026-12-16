@@ -88,6 +88,10 @@ export const PHASE08_OPERATIONS = [
   "memory.semantic.status",
   "memory.semantic.set",
   "memory.semantic.test",
+  "conversation.context",
+  "conversation.compact",
+  "conversation.restore",
+  "usage.efficiency",
 ] as const;
 
 export type Phase08Operation = (typeof PHASE08_OPERATIONS)[number];
@@ -138,6 +142,8 @@ export const PHASE08_SIDE_EFFECTING: readonly Phase08Operation[] = [
   "github.disconnect",
   "memory.semantic.set",
   "memory.semantic.test",
+  "conversation.compact",
+  "conversation.restore",
 ];
 
 /**

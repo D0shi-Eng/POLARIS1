@@ -725,6 +725,11 @@ impl InvocationService {
     /// W-2 (2026-10-27): نافذة سياق النموذج الذي سيختاره التوجيه لهذا الطلب لو أُرسل الآن، بالأسلوب نفسه الذي يسلكه
     /// `image_route` (لا تدقيق ولا نداء). `None` حين لا يُعرف (نموذج بلا نافذة معلنة، أو لا توجيه).
     pub fn context_window(&self, input: &InvokeInput) -> Option<u64> {
+        self.routed_window(input).and_then(|(_, window)| window)
+    }
+
+    /// محرّك السياق (2026-12-16): النموذج الذي سيختاره التوجيه لهذا الطلب الآن ونافذته المعلنة إن عُرفت. لا شيء حين لا توجيه.
+    pub fn routed_window(&self, input: &InvokeInput) -> Option<(String, Option<u64>)> {
         let d = &self.deps;
         let project = match &input.project_id {
             Some(id) => match d.projects.find(id) {
@@ -745,7 +750,8 @@ impl InvocationService {
         };
         let routing = routing::decide(&request, &views);
         let model_id = routing.model_id.filter(|_| routing.decision == Decision::Selected)?;
-        views.iter().find(|v| v.model_id == model_id).and_then(|v| v.context_window.value)
+        let window = views.iter().find(|v| v.model_id == model_id).and_then(|v| v.context_window.value);
+        Some((model_id, window))
     }
 
     pub fn running_count(&self) -> usize {

@@ -659,6 +659,8 @@ pub struct LoopConversation {
     pruned: u32,
     /// W-2: ما قرأه الوكيل من الملفات في ما طُوي من محادثته، كما قاسه المضيف (يتراكم عبر التلخيصات).
     reads: Vec<ReadFact>,
+    /// ما وفّره حذف النواتج المكرّرة بالبايتات (`dedup_outputs`).
+    deduped_bytes: u64,
 }
 
 /// W-2: قراءة ملف كما سجّلها المضيف في سطر `summary:` لنتيجة القراءة، وهل أُعيد النصّ كاملًا.
@@ -671,13 +673,15 @@ pub struct ReadFact {
 
 impl LoopConversation {
     pub fn new(opening: String) -> Self {
-        Self { messages: vec![ChatMessage::text(Role::User, opening)], issued: 0, pruned: 0, reads: Vec::new() }
+        Self { messages: vec![ChatMessage::text(Role::User, opening)], issued: 0, pruned: 0, reads: Vec::new(), deduped_bytes: 0 }
     }
 
     /// محادثة أُعيد بناؤها من سجلّ الجلسة (ADR-041 §3.2): الرسائل كما رآها النموذج، بترتيبها.
     pub fn from_messages(messages: Vec<ChatMessage>) -> Self {
         let issued = messages.iter().flat_map(|m| m.tool_calls.iter()).filter(|c| c.id.as_deref().is_some_and(|id| id.starts_with("polaris_call_"))).count() as u64;
-        Self { messages, issued, pruned: 0, reads: Vec::new() }
+        let mut conversation = Self { messages, issued, pruned: 0, reads: Vec::new(), deduped_bytes: 0 };
+        conversation.dedup_outputs();
+        conversation
     }
 
     /// عدد الرسائل الآن (ما يقيسه B4: رسائل السياق بعد الاستئناف ≥ قبله).
@@ -708,9 +712,45 @@ impl LoopConversation {
         identified
     }
 
-    /// نتيجة استدعاء أصيل برسالة أداة تحمل معرّفه.
+    /// نتيجة استدعاء أصيل برسالة أداة تحمل معرّفه. ناتج مطابق لناتج أقدم ما زال ظاهرًا يُبقي الأحدث ويختصر الأقدم (`dedup_outputs`).
     pub fn push_tool_result(&mut self, call_id: &str, text: String) {
         self.messages.push(ChatMessage { images: Vec::new(), role: Role::Tool, text, tool_calls: Vec::new(), tool_call_id: Some(call_id.to_string()), reasoning: None });
+        self.dedup_outputs();
+    }
+
+    /// محرّك ترشيد الرموز (2026-12-16): ناتج أداة يتكرّر حرفيًّا (قراءة الملف نفسه مرّتين، أو قائمة الملفات نفسها) يُرسل إلى
+    /// النموذج مرّة واحدة. النسخة الأحدث تبقى كاملة، لأن التقليم يبدأ بالأقدم فلا تبقى إشارة إلى نصّ أُزيل؛ والأقدم يحتفظ بسطر حالته
+    /// وملخّصه ويُستبدل جسمه بإشارة إلى الأحدث. حتميّ: إعادة البناء من السجلّ تعطي النتيجة نفسها. يعيد البايتات الموفَّرة الآن.
+    pub fn dedup_outputs(&mut self) -> u64 {
+        let mut newest: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut saved = 0u64;
+        for index in (0..self.messages.len()).rev() {
+            let message = &self.messages[index];
+            if !is_result(message) || message.text.matches(OUTPUT_OPEN).count() != 1 {
+                continue;
+            }
+            let Some(body) = output_body(&message.text).filter(|b| b.len() >= DEDUP_MIN_BYTES).map(str::to_string) else { continue };
+            let label = message.tool_call_id.clone().unwrap_or_else(|| "a later call".to_string());
+            match newest.get(&body) {
+                None => {
+                    newest.insert(body, label);
+                }
+                Some(later) => {
+                    let pointer = format!("[identical output repeated in the result of {later} below; shown there once to save context]");
+                    let message = &mut self.messages[index];
+                    let before = message.text.len();
+                    message.text = message.text.replacen(&body, &pointer, 1);
+                    saved += before.saturating_sub(message.text.len()) as u64;
+                }
+            }
+        }
+        self.deduped_bytes += saved;
+        saved
+    }
+
+    /// البايتات التي وفّرها حذف النواتج المكرّرة في هذه المحادثة منذ بنائها.
+    pub fn deduped_bytes(&self) -> u64 {
+        self.deduped_bytes
     }
 
     /// رسالة من المضيف أو نتائج الوضع النصّي.
@@ -833,6 +873,19 @@ impl LoopConversation {
 }
 
 const PRUNED_PREFIX: &str = "[older tool output removed by POLARIS to save context;";
+
+/// بداية جسم ناتج الأداة ونهايته كما يكتبهما `render_result_capped`.
+const OUTPUT_OPEN: &str = "<<<UNTRUSTED\n";
+const OUTPUT_CLOSE: &str = "\n UNTRUSTED>>>";
+/// أصغر جسم ناتج يستحقّ الحذف عند التكرار: ما دونه أرخص من الإشارة وأوضح كما هو.
+pub const DEDUP_MIN_BYTES: usize = 512;
+
+/// جسم ناتج الأداة بين سياجيه، إن وُجد سياج واحد مغلق.
+pub fn output_body(text: &str) -> Option<&str> {
+    let start = text.find(OUTPUT_OPEN)? + OUTPUT_OPEN.len();
+    let end = start + text[start..].rfind(OUTPUT_CLOSE)?;
+    Some(&text[start..end])
+}
 
 /// W-2: علامة ملخّص سياق المساعد داخل رسالة مهمّته. الملخّص من النموذج، والأصل لم يعد معروضًا.
 pub const HELPER_SUMMARY_MARKER: &str = "[POLARIS summary of earlier work in this task (model-generated; the original messages are no longer shown)]";
@@ -1338,5 +1391,39 @@ mod tests {
         let clipped = clip_to_bytes(&text, 4_000);
         assert!(clipped.len() <= 4_200, "{} bytes", clipped.len());
         assert_eq!(clip_to_bytes("short", 100), "short");
+    }
+
+    #[test]
+    fn an_identical_tool_output_is_sent_once_and_the_newest_copy_stays_whole() {
+        let body = "line of a file that the agent read twice\n".repeat(40);
+        let rendered = render_result("SUCCEEDED", None, "read notes.md (1640 bytes)", Some(&body));
+        let mut convo = LoopConversation::new("task".into());
+        let calls = convo.push_assistant("", &[ProposedToolCall { id: Some("a".into()), name: "read_file".into(), arguments: "{}".into() }], None);
+        convo.push_tool_result(calls[0].id.as_deref().unwrap(), rendered.clone());
+        let before = convo.bytes();
+        let calls = convo.push_assistant("", &[ProposedToolCall { id: Some("b".into()), name: "read_file".into(), arguments: "{}".into() }], None);
+        convo.push_tool_result(calls[0].id.as_deref().unwrap(), rendered.clone());
+        let messages = convo.messages().to_vec();
+        assert_eq!(messages[4].text, rendered, "the newest result is kept whole");
+        assert!(messages[2].text.starts_with("status: SUCCEEDED\nsummary: read notes.md"), "the older result keeps its status and summary");
+        assert!(messages[2].text.contains("identical output repeated in the result of b"));
+        assert!(!messages[2].text.contains(&body));
+        assert!(convo.deduped_bytes() >= (body.len() - 120) as u64);
+        assert!(convo.bytes() < before + rendered.len(), "the second read costs less than a full copy");
+        // حتميّ ومتكرّر بلا أثر ثانٍ، ويتّفق مع إعادة البناء من الرسائل نفسها.
+        assert_eq!(convo.dedup_outputs(), 0);
+        let rebuilt = LoopConversation::from_messages(vec![messages[0].clone(), messages[1].clone(), ChatMessage { text: rendered.clone(), ..messages[2].clone() }, messages[3].clone(), messages[4].clone()]);
+        assert_eq!(rebuilt.messages()[2].text, messages[2].text);
+    }
+
+    #[test]
+    fn small_or_different_outputs_are_never_deduplicated() {
+        let mut convo = LoopConversation::new("task".into());
+        for (id, body) in [("a", "ok"), ("b", "ok"), ("c", &"x".repeat(600)), ("d", &"y".repeat(600))] {
+            let calls = convo.push_assistant("", &[ProposedToolCall { id: Some(id.into()), name: "list_files".into(), arguments: "{}".into() }], None);
+            convo.push_tool_result(calls[0].id.as_deref().unwrap(), render_result("SUCCEEDED", None, "", Some(body)));
+        }
+        assert_eq!(convo.deduped_bytes(), 0);
+        assert!(convo.messages().iter().all(|m| !m.text.contains("identical output")));
     }
 }

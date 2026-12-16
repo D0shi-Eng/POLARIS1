@@ -315,6 +315,35 @@ impl Phase03 {
         thread
     }
 
+    /// محرّك السياق: النموذج الذي سيعمل عليه الدور التالي لهذه المهمّة ونافذته، بالتوجيه نفسه الذي يسلكه البدء (اختيار المستخدم
+    /// للمهمّة، وإلا الافتراضي لمشروعها أو له). لا نداء ولا تدقيق. لا شيء حين لا مسار نموذج أو لا توجيه.
+    pub fn routed_window(&self, mission_id: &str) -> Option<(String, Option<u64>)> {
+        let invocations = self.invocations.as_ref()?;
+        let project_id = self.repository.load(mission_id).ok().and_then(|s| s.mission.project_id);
+        let chosen = self.model_preferences.get().and_then(|p| p.model_for(mission_id));
+        let input = crate::p02::invocation::service::InvokeInput {
+            invocation_id: crate::ids::new_uuid_v4(),
+            routing_mode: if chosen.is_some() { crate::p02::routing::RoutingMode::Manual } else { crate::p02::routing::RoutingMode::DefaultModel },
+            model_id: chosen,
+            required_capabilities: Vec::new(),
+            project_id,
+            context_source_ids: Vec::new(),
+            messages: Vec::new(),
+            system_instruction: None,
+            temperature: None,
+            max_output_tokens: None,
+            response_format: polaris_host_providers::domain::ResponseFormat::Text,
+            timeout_ms: None,
+            idle_timeout_ms: None,
+            fit_output_to_window: true,
+            scale_output_to_model: false,
+            reasoning_effort: None,
+            prefer_structured_output: false,
+            native_tools: Vec::new(),
+        };
+        invocations.routed_window(&input)
+    }
+
     /// يفعّل عرض الأدوات بالاستدعاء الأصيل أو يوقفه للمهامّ التي تبدأ بعده. لا يغيّر مهمّة جارية.
     pub fn set_native_tool_calls(&self, enabled: bool) {
         self.native_tool_calls.store(enabled, std::sync::atomic::Ordering::SeqCst);
