@@ -112,10 +112,10 @@ jobs:
       - name: Tests (unit, integration, sandbox, harness)
         working-directory: desktop/host
         run: cargo test --workspace --locked --no-fail-fast
+      # يُبنى cargo-audit من crates.io بإصدار مثبّت وقفل تبعياته: صورة Windows لم تعد تحوي unzip
+      # الذي تحتاجه install-action لفك الملف الجاهز، فتفشل الخطوة قبل أن يبدأ التدقيق.
       - name: Install cargo-audit
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
-        with:
-          tool: cargo-audit
+        run: cargo install cargo-audit --version 0.23.0 --locked
       - name: Dependency audit (known vulnerabilities fail the build)
         working-directory: desktop/host
         run: cargo audit
