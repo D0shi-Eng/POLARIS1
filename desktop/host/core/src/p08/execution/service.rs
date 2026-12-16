@@ -445,8 +445,11 @@ mod node_tests {
         let (env, path_prefix) = node_launch(&node, &runtime_dir);
         assert!(path_prefix.starts_with(r"$env:PATH = 'C:\data\runtimes\node;"), "{path_prefix}");
         let get = |k: &str| env.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
-        assert_eq!(get("NPM_CONFIG_CACHE").as_deref(), Some(r"C:\ws\.polaris\npm-cache"));
-        assert_eq!(get("NPM_CONFIG_PREFIX").as_deref(), Some(r"C:\ws\.polaris\npm-global"));
+        // المتوقَّع يُبنى بـ`join` نفسه: فاصل المسار من نظام المضيف، والمعنى (داخل `.polaris` في المساحة) واحد على كل مضيف.
+        let inside = |name: &str| runtime_dir.join(name).to_string_lossy().into_owned();
+        assert_eq!(get("NPM_CONFIG_CACHE"), Some(inside("npm-cache")));
+        assert_eq!(get("NPM_CONFIG_PREFIX"), Some(inside("npm-global")));
+        assert!(get("NPM_CONFIG_CACHE").is_some_and(|v| v.starts_with(r"C:\ws\.polaris")), "the npm cache stays inside the workspace runtime folder");
         assert_eq!(get("NPM_CONFIG_UPDATE_NOTIFIER").as_deref(), Some("false"));
         assert_eq!(get("NPM_CONFIG_IGNORE_SCRIPTS").as_deref(), Some("true"), "install scripts must not run by default");
         // طبقة توافق الصندوق تُحمَّل في كل عملية Node، بلا تتبّع للمسار حتى يُحمَّل ملفها نفسه.

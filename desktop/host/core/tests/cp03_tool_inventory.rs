@@ -109,9 +109,16 @@ fn cp03_selection_cuts_the_tool_cost_for_requests_that_do_not_need_every_group()
     if let Ok(path) = std::env::var("CP03_SELECTION_REPORT") {
         std::fs::write(&path, serde_json::to_string_pretty(&serde_json::json!({ "full_tokens": full, "method": "UTF8_BYTES_DIV_4", "rows": rows })).expect("json")).expect("write the report");
     }
-    // التحية لا تحمل أدوات المستندات ولا التشغيل ولا الويب.
+    // التحية لا تحمل أدوات المستندات ولا التشغيل ولا الويب ولا GitHub: كلفتها الأساسيّ وفهرس `load_tools` وحدهما.
+    // كان الشرط نسبةً (نصف الكلفة الكاملة)، والنسبة تتبع عدد أدوات ويندوز وحدها (PowerShell والمتصفّح وسطح المكتب) فتفشل على
+    // مضيف آخر والسلوك سليم. الثابت الصحيح: لا أداة من مجموعة قابلة للتأجيل تُعرض، والتوفير يساوي كلفة المؤجَّل على الأقل.
+    let (greeting_offered, greeting_deferred) = ts::select(all.clone(), "هلا", &[]);
+    assert!(greeting_offered.iter().all(|t| ts::group_of(t) == ts::ToolGroup::Core), "a greeting is offered a deferrable tool");
+    let core: usize = greeting_offered.iter().map(tool_bytes).sum::<usize>().div_ceil(4);
+    let index = ts::load_tool(&greeting_deferred).map(|t| tool_bytes(&t).div_ceil(4)).unwrap_or(0);
     let greeting = rows[0]["estimated_tokens"].as_u64().unwrap_or(u64::MAX) as usize;
-    assert!(greeting * 2 < full, "a greeting still carries more than half of the full tool cost: {greeting} of {full}");
+    assert!(greeting <= core + index + 1, "a greeting carries more than the core tools and the load index: {greeting} > {core} + {index}");
+    assert!(greeting < full, "a greeting costs as much as the full list: {greeting} of {full}");
 }
 
 /// PHASE-07: قائمة المساعد المفوَّض (أدوات السجلّ بلا الخطة والتفويض، كما يبنيها `loop_tools` للمساعد) قبل الاختيار وبعده،
