@@ -114,8 +114,14 @@ jobs:
         run: cargo test --workspace --locked --no-fail-fast
       # يُبنى cargo-audit من crates.io بإصدار مثبّت وقفل تبعياته: صورة Windows لم تعد تحوي unzip
       # الذي تحتاجه install-action لفك الملف الجاهز، فتفشل الخطوة قبل أن يبدأ التدقيق.
+      # ذاكرة rust-cache قد تعيد ملفًا تنفيذيًّا سابقًا، فيُستعمل إن كان بالإصدار نفسه ويُستبدل بغيره.
       - name: Install cargo-audit
-        run: cargo install cargo-audit --version 0.23.0 --locked
+        run: |
+          $current = if (Get-Command cargo-audit -ErrorAction SilentlyContinue) { cargo audit --version } else { '' }
+          if ($current -ne 'cargo-audit-audit 0.23.0') {
+            cargo install cargo-audit --version 0.23.0 --locked --force
+          }
+          cargo audit --version
       - name: Dependency audit (known vulnerabilities fail the build)
         working-directory: desktop/host
         run: cargo audit
