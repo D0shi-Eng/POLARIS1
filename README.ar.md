@@ -384,7 +384,7 @@ POLARIS، والتقرير يعرض الكلفة الثابتة التي يقل�
 | المجموعة | النتيجة |
 |---|---|
 | `cargo test --workspace --exclude polaris-host` (2026-12-16، على Linux) | 1518 ناجح · 0 فاشل · 21 متجاوز (قياسات بنماذج حقيقية وخادم تضمين وشبكة عامة) |
-| `cargo test --workspace` (2026-12-04، على Windows 11) | 1523 ناجح · 0 فاشل · 22 متجاوز، ومساحة العمل كاملة بما فيها حزمة التطبيق الخاصة بـWindows تعمل في CI على `windows-latest` عند كل دفع |
+| `cargo test --workspace` (2026-12-16، في CI على `windows-latest` بما فيها حزمة التطبيق الخاصة بـWindows) | 1545 ناجح · 0 فاشل · 22 متجاوز |
 | الواجهة (`npm test`، 2026-12-16) | 267 ناجح · 0 فاشل |
 | العقود (`npm run verify`، 2026-12-16) | 686 ناجح · 0 فاشل |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 تحذير |

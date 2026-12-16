@@ -392,7 +392,7 @@ composer does not change.
 | Suite | Result |
 |---|---|
 | `cargo test --workspace --exclude polaris-host` (2026-12-16, Linux) | 1518 passed · 0 failed · 21 ignored (real-model, embedding-server and public-network measurements) |
-| `cargo test --workspace` (2026-12-04, Windows 11) | 1523 passed · 0 failed · 22 ignored; the full workspace, including the Windows app crate, runs in CI on `windows-latest` on every push |
+| `cargo test --workspace` (2026-12-16, CI on `windows-latest`, including the Windows app crate) | 1545 passed · 0 failed · 22 ignored |
 | Renderer (`npm test`, 2026-12-16) | 267 passed · 0 failed |
 | Contracts (`npm run verify`, 2026-12-16) | 686 passed · 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
