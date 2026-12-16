@@ -91,8 +91,8 @@ async function type(element: HTMLInputElement | HTMLTextAreaElement, value: stri
   await settle(2);
 }
 
-test("P08-UI-001 the renderer can name sixty-three Phase-08 operations (seven of them the conversation, two the agents catalog, project deletion, remember-this, four providers of ADR-037, the trace view and MCP redefinition acceptance of ADR-041, the ten of ADR-042, the Library attach of 2026-10-20, and the three semantic-memory settings of PHASE-12) and none of them executes anything", () => {
-  assert.equal(PHASE08_OPERATIONS.length, 63);
+test("P08-UI-001 the renderer can name sixty-seven Phase-08 operations (seven of them the conversation, two the agents catalog, project deletion, remember-this, four providers of ADR-037, the trace view and MCP redefinition acceptance of ADR-041, the ten of ADR-042, the Library attach of 2026-10-20, the three semantic-memory settings of PHASE-12, and the four of the context and token engines) and none of them executes anything", () => {
+  assert.equal(PHASE08_OPERATIONS.length, 67);
   assert.deepEqual(
     PHASE08_OPERATIONS.map((r) => r.operation),
     PHASE08_IPC_REGISTRY.operations.map((r) => r.operation),

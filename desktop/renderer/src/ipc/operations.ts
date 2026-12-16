@@ -209,7 +209,12 @@ export type ClosureOperation =
   // PHASE-12 (قرار المالك): إعداد الاسترجاع الدلالي للذاكرة. لا عملية تقرأ ذاكرة ولا ترسلها.
   | "memory.semantic.status"
   | "memory.semantic.set"
-  | "memory.semantic.test";
+  | "memory.semantic.test"
+  // محرّك السياق ومحرّك ترشيد الرموز (2026-12-16): قياس سياق المحادثة وضغطه واستعادته، وتقرير الرموز. لا عملية تشغّل أداة.
+  | "conversation.context"
+  | "conversation.compact"
+  | "conversation.restore"
+  | "usage.efficiency";
 
 /**
  * عمليات المزوّدين التي أُضيفت في الظرف 1.7 (ADR-037): الفهرس، والمفتاح داخل التطبيق، والمزوّد المخصّص. مسجّلة في سجلّ

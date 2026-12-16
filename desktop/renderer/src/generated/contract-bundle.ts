@@ -6,7 +6,7 @@
 export type SchemaDocument = Record<string, unknown>;
 
 /** بصمة المصدر الذي وُلّد منه هذا الملف. */
-export const CONTRACT_BUNDLE_DIGEST = "8dc3db65d2cce118f5873988c196538cc2f3dcf9eee7a72440e17d0c6f5d1532";
+export const CONTRACT_BUNDLE_DIGEST = "1692dc2697073eacf71f8f737372c89af621a42f47dd989b3d04e02f8cd8421a";
 
 /** المخططات بمعرّفاتها المسارية، وهي نفس المعرّفات التي يسجّلها `contracts/src/registry.ts`. */
 export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
@@ -1334,7 +1334,7 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
       "operations": {
         "type": "array",
         "minItems": 1,
-        "maxItems": 64,
+        "maxItems": 96,
         "items": {
           "$ref": "#/$defs/DesktopOperationRecord"
         }
@@ -2044,9 +2044,13 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
           "github.disconnect",
           "memory.semantic.status",
           "memory.semantic.set",
-          "memory.semantic.test"
+          "memory.semantic.test",
+          "conversation.context",
+          "conversation.compact",
+          "conversation.restore",
+          "usage.efficiency"
         ],
-        "description": "The forty-three Phase-08 operations added by IPCEnvelopeV1 1.7 (the four conversation.* members later, ADR-029; agent.catalog and mission.specialist.set later still, ADR-030; conversation.update, conversation.delete and project.delete after them, ADR-031; memory.remember, ADR-032; conversation.search, ADR-031). There is no execution.command, execution.python, workspace.write, browser.execute, oauth.token.get or email.send: the renderer attaches files, reads workspaces, artifacts and runs, edits schedules, connections, grants and settings, and decides what waits for its decision. Commands, Python, browsing and workspace writes have exactly one caller, the trusted mission runtime, and exactly one path, the tool gateway. The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042)."
+        "description": "The forty-three Phase-08 operations added by IPCEnvelopeV1 1.7 (the four conversation.* members later, ADR-029; agent.catalog and mission.specialist.set later still, ADR-030; conversation.update, conversation.delete and project.delete after them, ADR-031; memory.remember, ADR-032; conversation.search, ADR-031). There is no execution.command, execution.python, workspace.write, browser.execute, oauth.token.get or email.send: the renderer attaches files, reads workspaces, artifacts and runs, edits schedules, connections, grants and settings, and decides what waits for its decision. Commands, Python, browsing and workspace writes have exactly one caller, the trusted mission runtime, and exactly one path, the tool gateway. The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042). The four conversation.context, conversation.compact, conversation.restore and usage.efficiency members follow (context and token efficiency engines)."
       }
     }
   } as unknown as SchemaDocument,
@@ -14690,6 +14694,18 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
       },
       {
         "$ref": "#/$defs/MemorySemanticTestRequestV1"
+      },
+      {
+        "$ref": "#/$defs/ConversationContextRequestV1"
+      },
+      {
+        "$ref": "#/$defs/ConversationCompactRequestV1"
+      },
+      {
+        "$ref": "#/$defs/ConversationRestoreRequestV1"
+      },
+      {
+        "$ref": "#/$defs/UsageEfficiencyRequestV1"
       }
     ],
     "$defs": {
@@ -15842,6 +15858,69 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
         "required": [],
         "properties": {},
         "description": "Deletes the stored GitHub token. Revoking it on GitHub stays the user's action."
+      },
+      "ConversationContextRequestV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mission_id"
+        ],
+        "properties": {
+          "mission_id": {
+            "$ref": "./common/ids.schema.json#/$defs/Uuid"
+          }
+        },
+        "description": "Measures the conversation's context against the window of the model its next turn routes to, with the sources of its size and its checkpoints. Reads the session log only."
+      },
+      "ConversationCompactRequestV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mission_id"
+        ],
+        "properties": {
+          "mission_id": {
+            "$ref": "./common/ids.schema.json#/$defs/Uuid"
+          },
+          "keep_turns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "User turns kept verbatim after the digest. Default 1."
+          }
+        },
+        "description": "Folds everything before the last keep_turns user messages into one structured digest the host writes from the session log, without a model call. The original events stay in the session log. Refused while a turn is running or waiting for a decision."
+      },
+      "ConversationRestoreRequestV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mission_id",
+          "checkpoint_seq"
+        ],
+        "properties": {
+          "mission_id": {
+            "$ref": "./common/ids.schema.json#/$defs/Uuid"
+          },
+          "checkpoint_seq": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "description": "Returns the conversation's context to what it was before a checkpoint by revoking that checkpoint and every later one. Appends a record; nothing is deleted."
+      },
+      "UsageEfficiencyRequestV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mission_id"
+        ],
+        "properties": {
+          "mission_id": {
+            "$ref": "./common/ids.schema.json#/$defs/Uuid"
+          }
+        },
+        "description": "Reports the conversation's model token use as reported by providers, estimates where a provider reported none, the savings measured by the host, and the sources of waste."
       }
     }
   } as unknown as SchemaDocument,
@@ -16018,6 +16097,18 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
       },
       {
         "$ref": "#/$defs/GitHubStatusResultV1"
+      },
+      {
+        "$ref": "#/$defs/ConversationContextResultV1"
+      },
+      {
+        "$ref": "#/$defs/ConversationCompactResultV1"
+      },
+      {
+        "$ref": "#/$defs/ConversationRestoreResultV1"
+      },
+      {
+        "$ref": "#/$defs/UsageEfficiencyResultV1"
       }
     ],
     "$defs": {
@@ -18215,6 +18306,585 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
             }
           }
         }
+      },
+      "ContextUsageV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "messages",
+          "bytes",
+          "estimated_tokens",
+          "estimate_method",
+          "calibration_permille",
+          "budget_tokens",
+          "budget_source",
+          "percent",
+          "level",
+          "auto_compact_percent",
+          "categories",
+          "largest",
+          "duplicate_tool_outputs",
+          "duplicate_bytes",
+          "active_summaries"
+        ],
+        "properties": {
+          "messages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "estimated_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "estimate_method": {
+            "const": "UTF8_BYTES_DIV_4_CALIBRATED"
+          },
+          "calibration_permille": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 3000
+          },
+          "budget_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "budget_source": {
+            "enum": [
+              "MODEL_WINDOW",
+              "DEFAULT_BUDGET"
+            ]
+          },
+          "percent": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          },
+          "level": {
+            "enum": [
+              "OK",
+              "WARN",
+              "HIGH",
+              "CRITICAL"
+            ]
+          },
+          "auto_compact_percent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "last_reported_input_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "category",
+                "messages",
+                "bytes"
+              ],
+              "properties": {
+                "category": {
+                  "enum": [
+                    "assistant",
+                    "tool_output",
+                    "summary",
+                    "user_request",
+                    "host_note"
+                  ]
+                },
+                "messages": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "largest": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "category",
+                "bytes"
+              ],
+              "properties": {
+                "category": {
+                  "enum": [
+                    "assistant",
+                    "tool_output",
+                    "summary",
+                    "user_request",
+                    "host_note"
+                  ]
+                },
+                "tool": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "duplicate_tool_outputs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duplicate_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "active_summaries": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "description": "Context size as the next turn would send it. Bytes are measured; tokens are an estimate by the stated method, calibrated by the ratio the runtime measured from provider-reported counts when one exists."
+      },
+      "ContextCheckpointV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq",
+          "created_at",
+          "covers_to",
+          "method",
+          "trigger",
+          "chars",
+          "revoked"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "covers_to": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "method": {
+            "enum": [
+              "STRUCTURED",
+              "MODEL"
+            ]
+          },
+          "trigger": {
+            "enum": [
+              "MANUAL",
+              "AUTOMATIC"
+            ]
+          },
+          "chars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConversationContextResultV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "context"
+        ],
+        "properties": {
+          "context": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model_id",
+              "window_known",
+              "usage",
+              "checkpoints"
+            ],
+            "properties": {
+              "model_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "window_known": {
+                "type": "boolean"
+              },
+              "usage": {
+                "$ref": "#/$defs/ContextUsageV1"
+              },
+              "checkpoints": {
+                "type": "array",
+                "maxItems": 500,
+                "items": {
+                  "$ref": "#/$defs/ContextCheckpointV1"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ConversationCompactResultV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "compaction"
+        ],
+        "properties": {
+          "compaction": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "checkpoint_seq",
+              "covered_events",
+              "kept_turns",
+              "before",
+              "after",
+              "digest_chars"
+            ],
+            "properties": {
+              "checkpoint_seq": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "covered_events": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kept_turns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "before": {
+                "$ref": "#/$defs/ContextUsageV1"
+              },
+              "after": {
+                "$ref": "#/$defs/ContextUsageV1"
+              },
+              "digest_chars": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "ConversationRestoreResultV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "restore"
+        ],
+        "properties": {
+          "restore": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "revoked",
+              "before",
+              "after"
+            ],
+            "properties": {
+              "revoked": {
+                "type": "array",
+                "maxItems": 500,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "before": {
+                "$ref": "#/$defs/ContextUsageV1"
+              },
+              "after": {
+                "$ref": "#/$defs/ContextUsageV1"
+              }
+            }
+          }
+        }
+      },
+      "UsageEfficiencyReportV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model_calls",
+          "reported_input_tokens",
+          "reported_output_tokens",
+          "unreported_calls",
+          "estimated_unreported_input_tokens",
+          "models",
+          "agents",
+          "tools",
+          "composition",
+          "savings",
+          "waste"
+        ],
+        "properties": {
+          "model_calls": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reported_input_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reported_output_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unreported_calls": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "estimated_unreported_input_tokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "models": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "model_id",
+                "calls",
+                "input_tokens",
+                "output_tokens",
+                "unreported_calls"
+              ],
+              "properties": {
+                "model_id": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "input_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "output_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "unreported_calls": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "agents": {
+            "type": "array",
+            "maxItems": 400,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "agent_id",
+                "calls",
+                "input_tokens",
+                "output_tokens"
+              ],
+              "properties": {
+                "agent_id": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "input_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "output_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "tools": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tool",
+                "calls",
+                "failed",
+                "output_bytes",
+                "estimated_tokens"
+              ],
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "calls": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "output_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "estimated_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "composition": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "turns_measured",
+              "system_tokens",
+              "tool_schema_tokens",
+              "conversation_tokens"
+            ],
+            "properties": {
+              "turns_measured": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "system_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tool_schema_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "conversation_tokens": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "savings": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "deferred_tool_tokens",
+              "deduplicated_tokens",
+              "compaction_tokens",
+              "total_tokens",
+              "method"
+            ],
+            "properties": {
+              "deferred_tool_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "deduplicated_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "compaction_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "total_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "method": {
+                "enum": [
+                  "MEASURED_SIZES_DIV_4",
+                  ""
+                ]
+              }
+            }
+          },
+          "waste": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "detail",
+                "estimated_tokens"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "REPEATED_TOOL_OUTPUT",
+                    "LARGE_TOOL_OUTPUT",
+                    "FAILED_MODEL_CALLS",
+                    "FIXED_PROMPT_OVERHEAD"
+                  ]
+                },
+                "detail": {
+                  "type": "string",
+                  "maxLength": 400
+                },
+                "estimated_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "description": "Reported counts come from providers; estimates are measured sizes divided by four; savings are sizes the host did not send, per call. No figure is inferred beyond these."
+      },
+      "UsageEfficiencyResultV1": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "efficiency",
+          "turns"
+        ],
+        "properties": {
+          "efficiency": {
+            "$ref": "#/$defs/UsageEfficiencyReportV1"
+          },
+          "turns": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
       }
     }
   } as unknown as SchemaDocument,
@@ -18906,9 +19576,13 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
           "github.disconnect",
           "memory.semantic.status",
           "memory.semantic.set",
-          "memory.semantic.test"
+          "memory.semantic.test",
+          "conversation.context",
+          "conversation.compact",
+          "conversation.restore",
+          "usage.efficiency"
         ],
-        "description": "Closed operation set. An arbitrary operation name is unrepresentable, not merely rejected at runtime. The five desktop.* members were added additively at 1.1 (ADR-017); the nineteen provider.*, model.*, project.* and context.* members were added additively at 1.2 (ADR-019); the ten mission.*, task.*, agent.*, claim.* and evidence.* members were added additively at 1.3 (ADR-021); the twelve skill.*, tool.*, mcp.* and approval.* members were added additively at 1.4 (ADR-023); the twelve memory.*, browser.session.*, computer.session.*, computer.window.* and computer.target.* members were added additively at 1.5 (ADR-025). The twenty-eight connector.*, usage.*, budget.*, pricing.*, observability.*, diagnostics.* and config.* members were added additively at 1.6 (ADR-026). The thirty-two workspace.*, attachment.*, artifact.*, execution.*, mission.model.set, schedule.*, oauth.*, voice.transcribe, share.*, publish.*, skill.package.*, device.* and integration.settings.set members were added additively at 1.7 (ADR-028), and the four conversation.* members were added additively at 1.7 later (ADR-029), and agent.catalog and mission.specialist.set later still (ADR-030). The set is no more open than it was at 1.0. The four provider.catalog, provider.credential.put, provider.custom.save and provider.custom.delete members were added additively at 1.7 later still (ADR-037). The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042)."
+        "description": "Closed operation set. An arbitrary operation name is unrepresentable, not merely rejected at runtime. The five desktop.* members were added additively at 1.1 (ADR-017); the nineteen provider.*, model.*, project.* and context.* members were added additively at 1.2 (ADR-019); the ten mission.*, task.*, agent.*, claim.* and evidence.* members were added additively at 1.3 (ADR-021); the twelve skill.*, tool.*, mcp.* and approval.* members were added additively at 1.4 (ADR-023); the twelve memory.*, browser.session.*, computer.session.*, computer.window.* and computer.target.* members were added additively at 1.5 (ADR-025). The twenty-eight connector.*, usage.*, budget.*, pricing.*, observability.*, diagnostics.* and config.* members were added additively at 1.6 (ADR-026). The thirty-two workspace.*, attachment.*, artifact.*, execution.*, mission.model.set, schedule.*, oauth.*, voice.transcribe, share.*, publish.*, skill.package.*, device.* and integration.settings.set members were added additively at 1.7 (ADR-028), and the four conversation.* members were added additively at 1.7 later (ADR-029), and agent.catalog and mission.specialist.set later still (ADR-030). The set is no more open than it was at 1.0. The four provider.catalog, provider.credential.put, provider.custom.save and provider.custom.delete members were added additively at 1.7 later still (ADR-037). The ten web.search.*, mission.rating.set, mission.note.add, tool.approval.grants, tool.approval.grant.revoke and github.* members were added additively at 1.7 later still (ADR-042). The four conversation.context, conversation.compact, conversation.restore and usage.efficiency members were added additively at 1.7 later still (context and token efficiency engines)."
       },
       "RequestEnvelope": {
         "title": "RequestEnvelope",
@@ -19052,6 +19726,8 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
                     "github.disconnect",
                     "memory.semantic.set",
                     "memory.semantic.test",
+                    "conversation.compact",
+                    "conversation.restore",
                     "conversation.update",
                     "conversation.delete",
                     "project.delete",
@@ -22357,6 +23033,94 @@ export const CONTRACT_SCHEMAS: Readonly<Record<string, SchemaDocument>> = {
               "properties": {
                 "payload": {
                   "$ref": "./desktop-p08-request.v1.schema.json#/$defs/MemorySemanticTestRequestV1"
+                }
+              }
+            }
+          },
+          {
+            "$comment": "ربط conversation.context بحمولتها. الحمولة مغلقة.",
+            "if": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "const": "conversation.context"
+                }
+              },
+              "required": [
+                "operation"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "payload": {
+                  "$ref": "./desktop-p08-request.v1.schema.json#/$defs/ConversationContextRequestV1"
+                }
+              }
+            }
+          },
+          {
+            "$comment": "ربط conversation.compact بحمولتها. الحمولة مغلقة.",
+            "if": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "const": "conversation.compact"
+                }
+              },
+              "required": [
+                "operation"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "payload": {
+                  "$ref": "./desktop-p08-request.v1.schema.json#/$defs/ConversationCompactRequestV1"
+                }
+              }
+            }
+          },
+          {
+            "$comment": "ربط conversation.restore بحمولتها. الحمولة مغلقة.",
+            "if": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "const": "conversation.restore"
+                }
+              },
+              "required": [
+                "operation"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "payload": {
+                  "$ref": "./desktop-p08-request.v1.schema.json#/$defs/ConversationRestoreRequestV1"
+                }
+              }
+            }
+          },
+          {
+            "$comment": "ربط usage.efficiency بحمولتها. الحمولة مغلقة.",
+            "if": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "const": "usage.efficiency"
+                }
+              },
+              "required": [
+                "operation"
+              ]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "payload": {
+                  "$ref": "./desktop-p08-request.v1.schema.json#/$defs/UsageEfficiencyRequestV1"
                 }
               }
             }
@@ -26851,6 +27615,122 @@ export const PHASE08_IPC_REGISTRY = {
       "effect": "SIDE_EFFECTING",
       "effect_class": "NETWORK_PROBE",
       "idempotency": "REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "conversation.context",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/ConversationContextRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/ConversationContextResultV1",
+      "owner": "ConversationService",
+      "effect": "READ_ONLY",
+      "effect_class": "READ",
+      "idempotency": "NOT_REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "conversation.compact",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/ConversationCompactRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/ConversationCompactResultV1",
+      "owner": "ConversationService",
+      "effect": "SIDE_EFFECTING",
+      "effect_class": "WRITE_LOCAL_DATA",
+      "idempotency": "REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "conversation.restore",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/ConversationRestoreRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/ConversationRestoreResultV1",
+      "owner": "ConversationService",
+      "effect": "SIDE_EFFECTING",
+      "effect_class": "WRITE_LOCAL_DATA",
+      "idempotency": "REQUIRED",
+      "trust_boundary": "RENDERER_TO_NATIVE_HOST",
+      "caller_class": "DESKTOP_RENDERER",
+      "caller_identity_authority": "NATIVE_TRANSPORT",
+      "error_categories": [
+        "IPC_UNAVAILABLE",
+        "IPC_TIMEOUT",
+        "UNSUPPORTED_OPERATION",
+        "INVALID_RESPONSE",
+        "INTERNAL_ERROR",
+        "NATIVE_SERVICE_UNAVAILABLE",
+        "CONFIG_UNAVAILABLE",
+        "PERMISSION_DENIED",
+        "FEATURE_NOT_AVAILABLE"
+      ],
+      "availability": {
+        "state": "AVAILABLE"
+      },
+      "routing_status": "ROUTED",
+      "phase_introduced": "PHASE-08"
+    },
+    {
+      "operation": "usage.efficiency",
+      "envelope_version": "1.7",
+      "request_schema": "desktop-p08-request.v1.schema.json#/$defs/UsageEfficiencyRequestV1",
+      "response_schema": "desktop-p08-result.v1.schema.json#/$defs/UsageEfficiencyResultV1",
+      "owner": "ConversationService",
+      "effect": "READ_ONLY",
+      "effect_class": "READ",
+      "idempotency": "NOT_REQUIRED",
       "trust_boundary": "RENDERER_TO_NATIVE_HOST",
       "caller_class": "DESKTOP_RENDERER",
       "caller_identity_authority": "NATIVE_TRANSPORT",

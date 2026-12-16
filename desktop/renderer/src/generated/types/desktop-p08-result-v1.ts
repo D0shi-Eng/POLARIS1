@@ -63,7 +63,11 @@ export type DesktopPhase08ResultPayloadV1 =
   | MissionNoteResultV1
   | ToolApprovalGrantsResultV1
   | ToolApprovalGrantRevokeResultV1
-  | GitHubStatusResultV1;
+  | GitHubStatusResultV1
+  | ConversationContextResultV1
+  | ConversationCompactResultV1
+  | ConversationRestoreResultV1
+  | UsageEfficiencyResultV1;
 /**
  * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
@@ -2018,4 +2022,934 @@ export interface GitHubStatusResultV1 {
    */
   scopes?: string[];
   checked_at?: Timestamp;
+}
+export interface ConversationContextResultV1 {
+  context: {
+    model_id: string | null;
+    window_known: boolean;
+    usage: ContextUsageV1;
+    /**
+     * @maxItems 500
+     */
+    checkpoints: ContextCheckpointV1[];
+  };
+}
+/**
+ * Context size as the next turn would send it. Bytes are measured; tokens are an estimate by the stated method, calibrated by the ratio the runtime measured from provider-reported counts when one exists.
+ */
+export interface ContextUsageV1 {
+  messages: number;
+  bytes: number;
+  estimated_tokens: number;
+  estimate_method: "UTF8_BYTES_DIV_4_CALIBRATED";
+  calibration_permille: number;
+  budget_tokens: number;
+  budget_source: "MODEL_WINDOW" | "DEFAULT_BUDGET";
+  percent: number;
+  level: "OK" | "WARN" | "HIGH" | "CRITICAL";
+  auto_compact_percent: number;
+  last_reported_input_tokens?: number;
+  /**
+   * @maxItems 16
+   */
+  categories:
+    | []
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          messages: number;
+          bytes: number;
+        }
+      ];
+  /**
+   * @maxItems 5
+   */
+  largest:
+    | []
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        },
+        {
+          category: "assistant" | "tool_output" | "summary" | "user_request" | "host_note";
+          tool?: string;
+          bytes: number;
+        }
+      ];
+  duplicate_tool_outputs: number;
+  duplicate_bytes: number;
+  active_summaries: number;
+}
+export interface ContextCheckpointV1 {
+  seq: number;
+  created_at: string;
+  covers_to: number;
+  method: "STRUCTURED" | "MODEL";
+  trigger: "MANUAL" | "AUTOMATIC";
+  chars: number;
+  revoked: boolean;
+}
+export interface ConversationCompactResultV1 {
+  compaction: {
+    checkpoint_seq: number;
+    covered_events: number;
+    kept_turns: number;
+    before: ContextUsageV1;
+    after: ContextUsageV1;
+    digest_chars: number;
+  };
+}
+export interface ConversationRestoreResultV1 {
+  restore: {
+    /**
+     * @maxItems 500
+     */
+    revoked: number[];
+    before: ContextUsageV1;
+    after: ContextUsageV1;
+  };
+}
+export interface UsageEfficiencyResultV1 {
+  efficiency: UsageEfficiencyReportV1;
+  turns: number;
+}
+/**
+ * Reported counts come from providers; estimates are measured sizes divided by four; savings are sizes the host did not send, per call. No figure is inferred beyond these.
+ */
+export interface UsageEfficiencyReportV1 {
+  model_calls: number;
+  reported_input_tokens: number;
+  reported_output_tokens: number;
+  unreported_calls: number;
+  estimated_unreported_input_tokens: number;
+  /**
+   * @maxItems 200
+   */
+  models: {
+    model_id: string;
+    calls: number;
+    input_tokens: number;
+    output_tokens: number;
+    unreported_calls: number;
+  }[];
+  /**
+   * @maxItems 400
+   */
+  agents: {
+    agent_id: string;
+    calls: number;
+    input_tokens: number;
+    output_tokens: number;
+  }[];
+  /**
+   * @maxItems 200
+   */
+  tools: {
+    tool: string;
+    calls: number;
+    failed: number;
+    output_bytes: number;
+    estimated_tokens: number;
+  }[];
+  composition: {
+    turns_measured: number;
+    system_tokens: number;
+    tool_schema_tokens: number;
+    conversation_tokens: number;
+  };
+  savings: {
+    deferred_tool_tokens: number;
+    deduplicated_tokens: number;
+    compaction_tokens: number;
+    total_tokens: number;
+    method: "MEASURED_SIZES_DIV_4" | "";
+  };
+  /**
+   * @maxItems 64
+   */
+  waste: {
+    kind: "REPEATED_TOOL_OUTPUT" | "LARGE_TOOL_OUTPUT" | "FAILED_MODEL_CALLS" | "FIXED_PROMPT_OVERHEAD";
+    detail: string;
+    estimated_tokens: number;
+  }[];
 }

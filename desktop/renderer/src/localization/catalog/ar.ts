@@ -10,6 +10,7 @@ import { P05_AR } from "./p05-ar";
 import { P06_AR } from "./p06-ar";
 import { P08_AR } from "./p08-ar";
 import { UI_AR } from "./ui-ar";
+import { SLASH_AR } from "./slash-ar";
 import { SETTINGS_AR } from "./settings-ar";
 
 export const AR: Readonly<Record<string, string>> = {
@@ -172,4 +173,5 @@ export const AR: Readonly<Record<string, string>> = {
   ...P06_AR,
   ...P08_AR,
   ...UI_AR,
+  ...SLASH_AR,
 };

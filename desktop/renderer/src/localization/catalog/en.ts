@@ -7,6 +7,7 @@ import { P05_EN } from "./p05-en";
 import { P06_EN } from "./p06-en";
 import { P08_EN } from "./p08-en";
 import { UI_EN } from "./ui-en";
+import { SLASH_EN } from "./slash-en";
 import { SETTINGS_EN } from "./settings-en";
 
 export const EN: Readonly<Record<string, string>> = {
@@ -171,4 +172,5 @@ export const EN: Readonly<Record<string, string>> = {
   ...P06_EN,
   ...P08_EN,
   ...UI_EN,
+  ...SLASH_EN,
 };

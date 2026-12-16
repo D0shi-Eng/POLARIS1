@@ -36,6 +36,8 @@ export interface FakePhase08Options {
   readonly siteArtifact?: boolean;
   /** PHASE-14: تشغيلات سابقة كما يسجّلها المجدول الآن: متأخّر، وإعادة محاولة، وتخطٍّ لأن السابق لم ينتهِ. */
   readonly phase14Runs?: boolean;
+  /** محرّك السياق: دور يعمل، فيُرفض الضغط بتعارض كما يرفضه المضيف. */
+  readonly contextBusy?: boolean;
 }
 
 /** عيّنة من كتالوج الوكلاء: مجالان وثلاثة وكلاء (TEST FIXTURE). */
@@ -127,6 +129,29 @@ export function fakePhase08Host(options: FakePhase08Options = {}): { transport: 
     setting_keys: ["voice.transcription_endpoint", "voice.transcription_model", "workspace.export_folder_label", "browser.engine_enabled"],
     settings: {},
   };
+
+  const checkpoints: { seq: number; created_at: string; covers_to: number; method: string; trigger: string; chars: number; revoked: boolean }[] = [];
+  const running = options.contextBusy === true;
+  function contextUsage(tokens: number): Json {
+    const percent = Math.floor((tokens * 100) / 32_768);
+    return {
+      messages: tokens > 5_000 ? 14 : 4,
+      bytes: tokens * 4,
+      estimated_tokens: tokens,
+      estimate_method: "UTF8_BYTES_DIV_4_CALIBRATED",
+      calibration_permille: 1000,
+      budget_tokens: 32_768,
+      budget_source: "MODEL_WINDOW",
+      percent,
+      level: percent >= 80 ? "HIGH" : percent >= 60 ? "WARN" : "OK",
+      auto_compact_percent: 80,
+      categories: [{ category: "tool_output", messages: 6, bytes: tokens * 3 }],
+      largest: [{ category: "tool_output", tool: "read_file", bytes: tokens * 2 }],
+      duplicate_tool_outputs: 0,
+      duplicate_bytes: 0,
+      active_summaries: checkpoints.filter((c) => !c.revoked).length,
+    };
+  }
 
   function handle(operation: unknown, payload: Json): Json | null {
     switch (operation) {
@@ -229,6 +254,41 @@ export function fakePhase08Host(options: FakePhase08Options = {}): { transport: 
         return { result: AGENT_CATALOG };
       case "mission.specialist.set":
         return { result: { mission_id: String(payload["mission_id"]), specialist_id: (payload["specialist_id"] as string | null) ?? null } };
+      // محرّك السياق (TEST FIXTURE): نقطة استعادة واحدة يصنعها الضغط ويلغيها الاسترجاع، كما يفعل سجلّ الجلسة.
+      case "conversation.context":
+        return { result: { context: { model_id: "lm-studio:qwen", window_known: true, usage: contextUsage(checkpoints.some((c) => !c.revoked) ? 2_000 : 30_000), checkpoints } } };
+      case "conversation.compact": {
+        if (running) return { error: { code: "CONFLICT", display_message: "desktop.error.conflict", retryable: false } };
+        const seq = 20 + checkpoints.length;
+        checkpoints.push({ seq, created_at: NOW, covers_to: seq - 1, method: "STRUCTURED", trigger: "MANUAL", chars: 1800, revoked: false });
+        return { result: { compaction: { checkpoint_seq: seq, covered_events: 14, kept_turns: Number(payload["keep_turns"] ?? 1), before: contextUsage(30_000), after: contextUsage(2_000), digest_chars: 1800 } } };
+      }
+      case "conversation.restore": {
+        const target = checkpoints.find((c) => c.seq === payload["checkpoint_seq"] && !c.revoked);
+        if (target === undefined) return { error: { code: "VALIDATION_ERROR", display_message: "desktop.error.validation", retryable: false } };
+        const revoked = checkpoints.filter((c) => !c.revoked && c.seq >= target.seq).map((c) => c.seq);
+        for (const c of checkpoints) if (revoked.includes(c.seq)) c.revoked = true;
+        return { result: { restore: { revoked, before: contextUsage(2_000), after: contextUsage(30_000) } } };
+      }
+      case "usage.efficiency":
+        return {
+          result: {
+            efficiency: {
+              model_calls: 4,
+              reported_input_tokens: 12_400,
+              reported_output_tokens: 610,
+              unreported_calls: 0,
+              estimated_unreported_input_tokens: 0,
+              models: [{ model_id: "lm-studio:qwen", calls: 4, input_tokens: 12_400, output_tokens: 610, unreported_calls: 0 }],
+              agents: [{ agent_id: "coordinator", calls: 4, input_tokens: 12_400, output_tokens: 610 }],
+              tools: [{ tool: "read_file", calls: 2, failed: 0, output_bytes: 9_000, estimated_tokens: 2_250 }],
+              composition: { turns_measured: 4, system_tokens: 3_000, tool_schema_tokens: 5_000, conversation_tokens: 4_400 },
+              savings: { deferred_tool_tokens: 9_600, deduplicated_tokens: 1_100, compaction_tokens: 0, total_tokens: 10_700, method: "MEASURED_SIZES_DIV_4" },
+              waste: [{ kind: "REPEATED_TOOL_OUTPUT", detail: "read_file returned the same output 2 times", estimated_tokens: 1_100 }],
+            },
+            turns: 1,
+          },
+        };
       case "mission.model.set":
         return { result: { mission_id: String(payload["mission_id"]), model_id: (payload["model_id"] as string | null) ?? null } };
       case "schedule.list":

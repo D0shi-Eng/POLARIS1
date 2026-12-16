@@ -25,6 +25,8 @@ import { visionOf } from "../../p08/vision";
 import { Icon, type IconName } from "../../ui/components/Icon";
 import { usable } from "../../ui/components/ModelPicker";
 import { MenuHeading, MenuItem, MenuSeparator, Popover } from "../../ui/components/Popover";
+import { useSlashCommands } from "../../p08/slash/useSlashCommands";
+import { SLASH_MENU_ID, SlashMenu, SlashPanel, slashOptionId } from "./SlashCommands";
 import { VoiceButton } from "./VoiceButton";
 
 /** خطأ يعرض معه المُنشئ زرّ «افتح الإعدادات»: لا نموذج صالحًا، فالحلّ في «الإعدادات ← المزوّدون» لا هنا. */
@@ -213,21 +215,40 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
   /** مرفقات جاهزة بلا نصّ (كما في Manus): الطلب جملة ثابتة تقول إن المطلوب هو الملفات نفسها. */
   const readyCount = files.filter((f) => f.state === "READY").length;
 
-  async function send(): Promise<void> {
-    const typed = text.trim();
+  // أوامر الشرطة المائلة (/compact، /context، /tokens...): سجلّ مستقلّ، والمُنشئ يمرّر نصّه وأفعاله فقط.
+  const slash = useSlashCommands(text, setText, {
+    missionId: followUp?.missionId,
+    phase02,
+    phase03,
+    phase06,
+    phase08,
+    navigate: (path) => navigation.navigate(path),
+    running: busy === undefined ? undefined : { canStop: busy.canStop && !busy.stopping, stop: busy.onStop },
+    clearComposer: () => {
+      setText("");
+      setFiles([]);
+    },
+    sendMessage: (message) => send(message),
+  });
+
+  /** `override` نصّ يُرسل بدل ما في المربع (/retry). يعيد هل أُرسل. */
+  async function send(override?: string): Promise<boolean> {
+    // أمر معروف يُشغَّل ولا يُرسل رسالةً، حتى أثناء دور يعمل (/stop، /context).
+    if (override === undefined && slash.trySubmit(text)) return false;
+    const typed = (override ?? text).trim();
     const prompt = typed !== "" || busy !== undefined || readyCount === 0 ? typed : translator.t("p08.composer.attachments_only");
     // دور يعمل: ما يُكتب رسالة للوكيل لا دور جديد، ولا مرفقات معها.
     if (busy?.onNote !== undefined) {
-      if (prompt === "" || sending) return;
+      if (prompt === "" || sending) return false;
       setSending(true);
       setErrorKey(null);
       const queued = await busy.onNote(prompt);
       setSending(false);
       if (queued) setText("");
       else setErrorKey("ui.note.failed");
-      return;
+      return queued;
     }
-    if (prompt === "" || sending || busy !== undefined || files.some((f) => f.state === "UPLOADING")) return;
+    if (prompt === "" || sending || busy !== undefined || files.some((f) => f.state === "UPLOADING")) return false;
     setSending(true);
     setErrorKey(null);
     const ready = files.flatMap((f) => (f.state === "READY" && f.attachment !== undefined ? [f.attachment.attachment_id] : []));
@@ -237,7 +258,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
       if (!next.ok) {
         setSending(false);
         setErrorKey(next.error.code === "CONFLICT" ? "ui.followup.busy" : "p08.composer.create_failed");
-        return;
+        return false;
       }
       const turn = next.value.mission_id;
       if (ready.length > 0) await phase08.bindAttachments(turn, ready);
@@ -248,7 +269,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
       // البدء طويل؛ شاشة المحادثة تتابع الدور الجديد بالقراءة الدورية.
       void phase03.startMission(turn);
       followUp.onSent?.(turn);
-      return;
+      return true;
     }
 
     // قرار المالك (2026-10-20): إعداد النموذج في «الإعدادات» وحدها، لا بطاقة في الرئيسية. بلا أيّ نموذج محادثة صالح
@@ -260,7 +281,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
         setSending(false);
         const chat = listed.value.models.filter((m) => m.kind !== "EMBEDDING");
         setErrorKey(chat.some((m) => !m.enabled || !m.provider_enabled) ? MODEL_DISABLED_KEY : NO_MODEL_KEY);
-        return;
+        return false;
       }
     }
 
@@ -274,7 +295,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
     if (!created.ok) {
       setSending(false);
       setErrorKey("p08.composer.create_failed");
-      return;
+      return false;
     }
     const missionId = created.value.mission_id;
     if (phase08 !== undefined && ready.length > 0) await phase08.bindAttachments(missionId, ready);
@@ -292,6 +313,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
     mode?.onClear();
     navigation.navigate(missionPath(missionId));
     void phase03.startMission(missionId);
+    return true;
   }
 
   const canSend = (text.trim() !== "" || readyCount > 0) && !sending && !files.some((f) => f.state === "UPLOADING");
@@ -368,6 +390,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
             )}
           </div>
         ) : null}
+        <SlashMenu slash={slash} />
         <label className="visually-hidden" htmlFor="composer-input">
           {translator.t("p08.composer.label")}
         </label>
@@ -382,7 +405,14 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
           value={text}
           onChange={(event) => setText(event.target.value)}
           onPaste={onPaste}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={slash.open}
+          aria-controls={slash.open ? SLASH_MENU_ID : undefined}
+          aria-activedescendant={slash.open ? slashOptionId(slash.active) : undefined}
           onKeyDown={(event) => {
+            // القائمة أولًا: الأسهم وTab وEnter وEsc لها ما دامت مفتوحة.
+            if (slash.onKeyDown(event)) return;
             // Enter يرسل (كما في مانوس)، وShift+Enter سطر جديد.
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -542,6 +572,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
             )}
           </div>
         </div>
+        <SlashPanel slash={slash} />
         {errorKey === null ? null : (
           <p className="alert" role="alert">
             {translator.t(errorKey)}

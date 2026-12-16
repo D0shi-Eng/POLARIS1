@@ -5,6 +5,10 @@
 // ويضبط ويقرّر؛ والتنفيذ يبدأ من زمن تشغيل المهمّة الموثوق وحده، عبر بوابة الأدوات.
 
 import type {
+  ConversationCompactResultV1,
+  ConversationContextResultV1,
+  ConversationRestoreResultV1,
+  UsageEfficiencyResultV1,
   AgentCatalogResultV1,
   ConversationDeleteResultV1,
   ConversationUpdateResultV1,
@@ -383,6 +387,26 @@ export class Phase08Client {
 
   disconnectGitHub(): Promise<CallResult<GitHubStatusResultV1>> {
     return this.call("github.disconnect", {}, WRITE_TIMEOUT_MS);
+  }
+
+  /** حجم سياق المحادثة الآن مقابل نافذة النموذج الموجَّه إليه، وأسباب تضخّمه، ونقاط استعادته. قراءة فقط. */
+  conversationContext(missionId: string): Promise<CallResult<ConversationContextResultV1>> {
+    return this.call("conversation.context", { mission_id: missionId }, READ_TIMEOUT_MS);
+  }
+
+  /** يطوي ما قبل آخر `keepTurns` من رسائل المستخدم في ملخّص مهيكل يكتبه المضيف (لا نداء نموذج). الأصل باقٍ في السجلّ. */
+  compactConversation(missionId: string, keepTurns = 1): Promise<CallResult<ConversationCompactResultV1>> {
+    return this.call("conversation.compact", { mission_id: missionId, keep_turns: keepTurns }, WRITE_TIMEOUT_MS);
+  }
+
+  /** يعيد السياق إلى ما قبل نقطة استعادة. */
+  restoreConversation(missionId: string, checkpointSeq: number): Promise<CallResult<ConversationRestoreResultV1>> {
+    return this.call("conversation.restore", { mission_id: missionId, checkpoint_seq: checkpointSeq }, WRITE_TIMEOUT_MS);
+  }
+
+  /** تقرير الرموز للمحادثة: المبلَّغ والمقدَّر والتوفير المقيس ومصادر الهدر. */
+  usageEfficiency(missionId: string): Promise<CallResult<UsageEfficiencyResultV1>> {
+    return this.call("usage.efficiency", { mission_id: missionId }, READ_TIMEOUT_MS);
   }
 
   private call<T>(operation: Phase08Operation, payload: Record<string, unknown>, timeoutMs: number): Promise<CallResult<T>> {

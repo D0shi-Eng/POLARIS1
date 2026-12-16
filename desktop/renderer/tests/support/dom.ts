@@ -25,6 +25,7 @@ globals["HTMLInputElement"] = dom.window.HTMLInputElement;
 globals["HTMLTextAreaElement"] = dom.window.HTMLTextAreaElement;
 globals["Event"] = dom.window.Event;
 globals["MouseEvent"] = dom.window.MouseEvent;
+globals["KeyboardEvent"] = dom.window.KeyboardEvent;
 globals["Node"] = dom.window.Node;
 globals["getComputedStyle"] = dom.window.getComputedStyle;
 // React 18 يطلب هذا العلم صراحةً قبل استعمال act.

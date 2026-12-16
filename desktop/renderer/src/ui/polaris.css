@@ -13040,3 +13040,102 @@ body {
 .agent__failure--credit .button {
   align-self: flex-start;
 }
+
+/* أوامر الشرطة المائلة: القائمة فوق مربع الكتابة، ولوحة النتيجة أو التأكيد تحته. */
+.slash-menu {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  max-height: 18rem;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.slash-menu__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.slash-menu__item.is-active {
+  background: var(--surface-selected);
+}
+
+.slash-menu__item.is-unavailable {
+  color: var(--text-muted);
+}
+
+.slash-menu__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.slash-menu__summary {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.slash-panel {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.slash-panel--error {
+  border-color: var(--tone-warning);
+}
+
+.slash-panel--success {
+  border-color: var(--tone-positive);
+}
+
+.slash-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.slash-panel__title {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+.slash-panel__line {
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
+}
+
+.slash-panel__rows {
+  border-collapse: collapse;
+  margin-top: var(--space-1);
+}
+
+.slash-panel__rows th,
+.slash-panel__rows td {
+  text-align: start;
+  padding: 2px var(--space-3) 2px 0;
+  vertical-align: top;
+}
+
+.slash-panel__rows th {
+  color: var(--text-muted);
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.slash-panel__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
