@@ -32,4 +32,4 @@ miniz_oxide = "0.8"
 # Phase-08: فكّ صور لقطات المتصفّح القادمة من بروتوكول DevTools. موجود أصلًا في القفل.
 base64 = "0.22"
 # Phase-08: عشوائية من نظام التشغيل لـ`state` و`code_verifier` في OAuth. موجود أصلًا في القفل.
-getrandom = "0.3"
+getrandom = "0.4"
