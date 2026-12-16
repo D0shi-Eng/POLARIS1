@@ -117,7 +117,7 @@ function provider(state: ProviderState, models: ModelState[]): Json {
   };
 }
 
-function modelView(model: ModelState, defaultId: string | undefined): Json {
+export function modelView(model: ModelState, defaultId: string | undefined): Json {
   const capabilityNames = ["TEXT_INPUT", "TEXT_OUTPUT", "VISION_INPUT", "AUDIO_INPUT", "AUDIO_OUTPUT", "TOOLS", "JSON", "JSON_SCHEMA", "EMBEDDINGS", "REASONING", "STREAMING"];
   return {
     model_id: model.id,

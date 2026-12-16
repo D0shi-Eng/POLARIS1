@@ -118,6 +118,8 @@ const modelCommand: SlashCommand = {
     // المتابعة ترث نموذج آخر دور: تثبيته عليه يجعل الأدوار التالية تعمل به.
     const set = await context.phase08.setMissionModel(turn.mission_id, chosen.model_id);
     if (!set.ok) return failed(context, title);
+    // المُنشئ يضع النموذج المختار في القائمة على كل دور يرسله؛ /model يصير اختياره، وإلا غلبه ذلك الاختيار.
+    context.selectModel?.(chosen.model_id);
     return { tone: "success", title, lines: [context.t("ui.slash.model.set", { model: chosen.model_id })] };
   },
 };

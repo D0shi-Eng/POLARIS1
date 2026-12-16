@@ -57,6 +57,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - name: Install the shipped npm packages (the notices read their licences from node_modules)
+        run: |
+          npm ci --ignore-scripts --prefix contracts
+          npm ci --ignore-scripts --prefix desktop/renderer
       - name: Fetch crates for every target (the notices list what ships on Windows)
         working-directory: desktop/host
         run: cargo fetch --locked
@@ -66,7 +70,8 @@ jobs:
   codeql:
     name: CodeQL (Rust, TypeScript)
     # CodeQL على مستودع خاص يحتاج GitHub Advanced Security؛ يعمل تلقائيًّا حين يصير المستودع عامًّا.
-    if: ${{ !github.event.repository.private }}
+    # أحداث الجدولة والتشغيل اليدوي لا تحمل `repository` في حمولتها، فيُشترط حدث يحملها مع الفحص.
+    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.event.repository.private == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

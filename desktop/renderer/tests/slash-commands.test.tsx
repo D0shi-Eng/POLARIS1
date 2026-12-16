@@ -14,6 +14,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { AppRoot } from "../src/app/AppRoot";
+import { NavigationProvider, TranslatorProvider } from "../src/app/context";
+import { Phase02Client } from "../src/ipc/p02-client";
+import type { Transport } from "../src/ipc/transport";
+import { Composer } from "../src/screens/p08/Composer";
 import { DesktopIpcClient } from "../src/ipc/client";
 import { Phase03Client } from "../src/ipc/p03-client";
 import { Phase04Client } from "../src/ipc/p04-client";
@@ -22,6 +26,7 @@ import { createTranslator } from "../src/localization/translate";
 import { builtinSlashRegistry, parseSlash, slashQuery, SlashRegistry, type SlashCommand } from "../src/p08/slash";
 import { resetDocument } from "./support/dom";
 import { IDENTITY } from "./support/fake-host";
+import { modelView } from "./support/fake-p02-host";
 import { fakePhase08Host, P08_IDS, type FakePhase08Log, type FakePhase08Options } from "./support/fake-p08-host";
 
 const en = createTranslator("en");
@@ -218,5 +223,58 @@ test("SLASH-005 a conflict from the host is shown, not swallowed", async () => {
     assert.equal(document.querySelector(".slash-panel")?.getAttribute("role"), "alert");
   } finally {
     mounted.unmount();
+  }
+});
+
+test("SLASH-006 /model wins over the model picked above the conversation for the next turns, until the picker changes", async () => {
+  const { transport: p08, log } = fakePhase08Host();
+  // TEST FIXTURE: قائمة نماذج من بديل Phase-02، وكل ما عداها من بديل Phase-08.
+  const transport: Transport = {
+    async send(envelope: unknown): Promise<unknown> {
+      const request = envelope as Record<string, unknown>;
+      if (request["operation"] !== "model.list") return p08.send(envelope);
+      log.operations.push("model.list");
+      log.payloads.push({});
+      const models = ["lm-studio:a", "lm-studio:b"].map((id) => modelView({ id, provider: "lm-studio", name: id, enabled: true }, undefined));
+      return { contract_version: "1.7", protocol_version: "1.7", message_type: "RESPONSE", message_id: "9e8d7c6b-5a49-4382-b170-6f5e4d3c2b1c", request_id: request["message_id"], causation_id: request["message_id"], correlation_id: request["correlation_id"], session_id: "7a5a2c22-1cbb-4a41-9a8f-7b1c2d3e4f50", caller_identity: { caller_type: "CORE_UI", principal_id: "1c9d6f2a-4b3e-4d21-9c7a-2e5f8b1d4a60", trust_tier: "TIER_2_UNTRUSTED", session_id: "7a5a2c22-1cbb-4a41-9a8f-7b1c2d3e4f50" }, timestamp: "2026-09-25T00:00:00Z", result: { models, preferences: {} } };
+    },
+  };
+  const container = resetDocument();
+  const root: Root = createRoot(container);
+  const render = async (picked: string) => {
+    await act(async () => {
+      root.render(
+        <TranslatorProvider translator={en}>
+          <NavigationProvider navigation={{ navigate: () => undefined } as never}>
+            <Composer
+              phase02={new Phase02Client({ transport, identity: IDENTITY })}
+              phase03={new Phase03Client({ transport, identity: IDENTITY })}
+              phase08={new Phase08Client({ transport, identity: IDENTITY })}
+              modelId={picked}
+              followUp={{ missionId: P08_IDS.MISSION }}
+            />
+          </NavigationProvider>
+        </TranslatorProvider>,
+      );
+    });
+    await settle();
+  };
+  const lastModelSet = () => log.payloads[log.operations.lastIndexOf("mission.model.set")]?.["model_id"];
+  try {
+    await render("lm-studio:a");
+    await typeInto("/model lm-studio:b");
+    await key("Enter");
+    assert.ok(panel().includes(en.t("ui.slash.model.set", { model: "lm-studio:b" })), panel());
+    await typeInto("next step");
+    await key("Enter");
+    assert.ok(log.operations.includes("conversation.continue"));
+    assert.equal(lastModelSet(), "lm-studio:b", "the header's model overrode the one chosen with /model");
+    // اختيار جديد من القائمة يعيد لها الكلمة.
+    await render("lm-studio:a2");
+    await typeInto("another step");
+    await key("Enter");
+    assert.equal(lastModelSet(), "lm-studio:a2");
+  } finally {
+    act(() => root.unmount());
   }
 });

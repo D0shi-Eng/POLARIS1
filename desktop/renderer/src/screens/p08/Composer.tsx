@@ -101,7 +101,7 @@ export interface ComposerProps {
   readonly busy?: { readonly stopping: boolean; readonly canStop: boolean; onStop(): void; readonly onNote?: ((text: string) => Promise<boolean>) | undefined } | undefined;
 }
 
-export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfigured = false, modelId = "", followUp, busy, specialist, fixedProject, contextBar = false, pickRequest = 0, dropped, mode }: ComposerProps) {
+export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfigured = false, modelId: pickedModel = "", followUp, busy, specialist, fixedProject, contextBar = false, pickRequest = 0, dropped, mode }: ComposerProps) {
   const translator = useTranslator();
   const navigation = useNavigation();
   const [text, setText] = useState("");
@@ -110,6 +110,9 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
   const [dragging, setDragging] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  // `/model <id>` يختار نموذج الأدوار التالية؛ يبقى نافذًا حتى يختار المستخدم نموذجًا آخر من القائمة أعلى الصفحة.
+  const [slashModel, setSlashModel] = useState<{ readonly id: string; readonly over: string } | null>(null);
+  const modelId = slashModel !== null && slashModel.over === pickedModel ? slashModel.id : pickedModel;
   const picker = useRef<HTMLInputElement | null>(null);
   const area = useRef<HTMLTextAreaElement | null>(null);
 
@@ -229,6 +232,7 @@ export function Composer({ phase02, phase03, phase06, phase08, seed, voiceConfig
       setFiles([]);
     },
     sendMessage: (message) => send(message),
+    selectModel: (id) => setSlashModel({ id, over: pickedModel }),
   });
 
   /** `override` نصّ يُرسل بدل ما في المربع (/retry). يعيد هل أُرسل. */

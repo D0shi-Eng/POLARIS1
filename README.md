@@ -116,7 +116,7 @@ sandbox and desktop APIs, and `maint` and `harness` cover maintenance and measur
 | `jsdom` | 25.0.1 (UI tests) |
 
 **Contracts (`contracts`):** JSON Schemas for every IPC request, result and audit event, with
-generated TypeScript types and 678 positive and negative fixture tests.
+generated TypeScript types and 686 positive and negative fixture tests.
 
 ## Build and run
 
@@ -389,11 +389,12 @@ composer does not change.
 
 ## Testing
 
-| Suite | Result (2026-12-04, Windows 11 and CI on `windows-latest`) |
+| Suite | Result |
 |---|---|
-| `cargo test --workspace` | 1523 passed · 0 failed · 22 ignored (real-model, embedding-server and public-network measurements) |
-| Renderer (`npm test`) | 259 passed · 0 failed |
-| Contracts (`npm run verify`) | 678 passed · 0 failed |
+| `cargo test --workspace --exclude polaris-host` (2026-12-16, Linux) | 1518 passed · 0 failed · 21 ignored (real-model, embedding-server and public-network measurements) |
+| `cargo test --workspace` (2026-12-04, Windows 11) | 1523 passed · 0 failed · 22 ignored; the full workspace, including the Windows app crate, runs in CI on `windows-latest` on every push |
+| Renderer (`npm test`, 2026-12-16) | 267 passed · 0 failed |
+| Contracts (`npm run verify`, 2026-12-16) | 686 passed · 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | `cargo audit` / `npm audit` | 0 vulnerabilities (8 upstream advisories documented) |
 | Native harness, real model (`codex-cli:gpt-5.6-luna`) | 7/7 missions; cancel, schedule and restart: 29 checks, 0 failed |

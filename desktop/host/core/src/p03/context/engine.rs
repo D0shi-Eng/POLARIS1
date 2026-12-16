@@ -16,6 +16,8 @@ use crate::p03::watch::session::{revoked_summaries, SessionDraft, SessionEvent, 
 
 /// أقصى أدوار المستخدم الأخيرة التي يُبقيها الضغط كما هي.
 pub const MAX_KEEP_TURNS: u32 = 5;
+/// أقصى نقاط استعادة تُعرض (حدّ العقد).
+const MAX_CHECKPOINTS_LISTED: usize = 500;
 
 /// من أطلق الضغط.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -101,7 +103,11 @@ impl ContextEngine {
 
     pub fn report(&self, session_id: &str, window_tokens: Option<u64>) -> ContextReport {
         let events = self.log.events(session_id);
-        ContextReport { usage: measure(&events, window_tokens), checkpoints: checkpoints(&events) }
+        // العقد يحدّ القائمة بـ500: الأحدث أهمّ للاستعادة.
+        let mut points = checkpoints(&events);
+        let extra = points.len().saturating_sub(MAX_CHECKPOINTS_LISTED);
+        points.drain(..extra);
+        ContextReport { usage: measure(&events, window_tokens), checkpoints: points }
     }
 
     /// يطوي كل ما قبل آخر `keep_turns` من رسائل المستخدم في ملخّص مهيكل. `mission_id` دور المحادثة الذي يُنسب إليه الحدث.
@@ -205,7 +211,8 @@ fn cut_point(events: &[SessionEvent], keep_turns: u32) -> Option<i64> {
     if keep_turns == 0 {
         return Some(last);
     }
-    let starts: Vec<i64> = events.iter().filter(|e| e.kind == SessionKind::UserMessage).map(|e| e.seq).collect();
+    // رسالة كتبها المستخدم أثناء دور يعمل (`during_run`) جزء من ذلك الدور لا بداية دور جديد: القطع عندها يطوي نصف الدور الأخير.
+    let starts: Vec<i64> = events.iter().filter(|e| e.kind == SessionKind::UserMessage && e.payload.get("during_run").and_then(Value::as_bool) != Some(true)).map(|e| e.seq).collect();
     let first_kept = *starts.iter().rev().nth(keep_turns as usize - 1)?;
     let covers_to = events.iter().filter(|e| e.seq < first_kept).map(|e| e.seq).max()?;
     Some(covers_to)
@@ -301,6 +308,20 @@ mod tests {
         assert!(digest.contains("request 0: you must keep the totals"), "the oldest request survives two compactions");
         assert!(digest.contains("request 2"));
         assert_eq!(messages.iter().filter(|m| m.text.starts_with("[SUMMARY")).count(), 1);
+    }
+
+    #[test]
+    fn a_message_sent_during_a_run_does_not_split_the_last_turn() {
+        let (engine, log) = engine_with_turns(3, 100);
+        // دور رابع فيه رسالة كتبها المستخدم أثناء العمل، بين نتيجة أداة والجواب.
+        turn(&log, "m3", "request 3", "x", "answer 3");
+        log.append(SessionDraft { session_id: "thread".into(), mission_id: "m3".into(), kind: SessionKind::UserMessage, authority: AuthorityClass::DirectUserInstruction, payload: json!({ "text": "also add totals", "during_run": true }), parent_seq: None }).unwrap();
+        log.append(SessionDraft { session_id: "thread".into(), mission_id: "m3".into(), kind: SessionKind::AssistantMessage, authority: AuthorityClass::ModelGenerated, payload: json!({ "text": "totals added" }), parent_seq: None }).unwrap();
+        engine.compact("thread", "m3", 1, CompactTrigger::Manual, None).unwrap();
+        let messages = rebuild(&log.events("thread")).messages;
+        assert!(messages[1].text.contains("request 3"), "the last turn's own request must stay whole: {:?}", messages.iter().map(|m| &m.text).collect::<Vec<_>>());
+        assert!(messages.iter().any(|m| m.text == "also add totals"));
+        assert!(!messages[0].text.contains("request 3"));
     }
 
     #[test]

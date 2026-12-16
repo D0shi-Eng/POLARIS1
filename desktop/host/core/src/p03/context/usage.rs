@@ -131,7 +131,8 @@ pub fn measure(events: &[SessionEvent], window_tokens: Option<u64>) -> ContextUs
             }
             None => categories.push(CategoryUsage { category: cat, messages: 1, bytes }),
         }
-        let tool = m.tool_call_id.as_ref().and_then(|id| names.get(id).cloned());
+        // الاسم من النموذج وطوله غير محدود؛ العقد يحدّه بـ80 محرفًا.
+        let tool = m.tool_call_id.as_ref().and_then(|id| names.get(id)).map(|n| clip_name(n, 80));
         items.push(LargeItem { category: cat, tool, bytes });
         if cat == "tool_output" {
             if let Some(body) = crate::p03::agent_loop::output_body(&m.text).filter(|b| b.len() >= crate::p03::agent_loop::DEDUP_MIN_BYTES) {
@@ -177,6 +178,11 @@ pub fn measure(events: &[SessionEvent], window_tokens: Option<u64>) -> ContextUs
         duplicate_bytes,
         active_summaries,
     }
+}
+
+/// يقصّ نصًّا إلى `max` محرفًا كاملة (حدود العقد على الأسماء والتفاصيل).
+pub fn clip_name(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
 }
 
 pub fn level_of(percent: u32) -> ContextLevel {

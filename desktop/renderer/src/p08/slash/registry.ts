@@ -34,6 +34,8 @@ export interface SlashContext {
   readonly running?: { readonly canStop: boolean; stop(): void } | undefined;
   /** يفرغ المُنشئ من النصّ والمرفقات. */
   clearComposer(): void;
+  /** يجعل نموذجًا اختيار المُنشئ للرسائل التالية (لـ/model)، فلا يغلبه اختيار القائمة أعلى الصفحة. */
+  selectModel?(modelId: string): void;
   /** يرسل رسالة كما لو كتبها المستخدم (لـ/retry). يعيد هل قُبلت. */
   sendMessage(text: string): Promise<boolean>;
   readonly registry: SlashRegistry;
