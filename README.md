@@ -396,7 +396,7 @@ composer does not change.
 | Renderer (`npm test`, 2026-12-16) | 267 passed · 0 failed |
 | Contracts (`npm run verify`, 2026-12-16) | 686 passed · 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
-| `cargo audit` / `npm audit` | 0 vulnerabilities (8 upstream advisories documented) |
+| `cargo audit` / `npm audit` | 0 vulnerabilities · 0 warnings |
 | Native harness, real model (`codex-cli:gpt-5.6-luna`) | 7/7 missions; cancel, schedule and restart: 29 checks, 0 failed |
 
 CI (`.github/workflows/ci.yml`, on Windows) runs all of the above on every push and pull request

@@ -84,6 +84,16 @@ variables exist for measurement and testing only:
 5. Update `CHANGELOG.md` and the docs (English and Arabic) for user-visible changes.
 6. Open a pull request against `develop` and fill in the template.
 
+### Dependency updates
+
+Dependabot opens weekly, grouped pull requests for Cargo, both npm projects and GitHub Actions; security
+updates are never blocked by the ignore rules. Nothing is merged automatically. CI checks that
+`THIRD_PARTY_NOTICES.md` matches the dependency graph, so a Dependabot pull request that changes the graph
+is merged through a maintenance branch that applies it, runs `node tools/repo-checks/notices.mjs --root .`
+(after `npm ci` in `contracts` and `desktop/renderer` and `cargo fetch` in `desktop/host`), reviews the
+licences of new components and passes CI. Deferred major updates and the reasons are listed in
+`docs/security/DEPENDENCY-ADVISORIES.md`.
+
 Never commit secrets, real user data, personal paths or private screenshots. Test values that look
 like credentials must be obviously synthetic and marked with `gitleaks:allow` and a reason.
 

@@ -43,6 +43,16 @@ All notable changes to POLARIS are recorded here. The format follows
 - serde_json 1.0.151 → 1.0.157 (RUSTSEC-2026-0650, -0649, -0659), serde 1.0.229 (yanked) → 1.0.230,
   and npm semver 6.3.1 → 6.3.2 (GHSA-rfgr-cjwv-66j6).
 
+### Dependencies
+
+- Tauri 2.11.5 → 2.13.1 (crates and `@tauri-apps/api`/`cli`): removes all eight `cargo audit` warnings
+  (glib, chrono, proc-macro-error and five `unic-*` crates) and shrinks the Cargo graph from 1055 to 438
+  crates. Also miniz_oxide 0.9.1 (rejects incomplete Huffman trees in untrusted ZIP and PDF streams),
+  sha2 0.11, getrandom 0.4, zeroize 1.9.2, json-schema-to-typescript 16 (identical generated types) and
+  taiki-e/install-action 2.91.1.
+- Dependabot: grouped weekly version updates and grouped security updates for every ecosystem in use;
+  deferred major updates are ignored for version updates only, with reasons documented.
+
 ## [0.1.0] — pre-release
 
 First private pre-release of POLARIS: a local-first agentic desktop environment for Windows with one

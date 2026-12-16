@@ -1,4 +1,12 @@
-# تحديثات التبعيات: طلب دمج أسبوعي لكل منظومة، والإصدارات الصغرى والتصحيحية مجمّعة. كل طلب يمرّ ببوابات CI والفحص الأمني.
+# تحديثات التبعيات لكل منظومة مستعملة فعلًا: Cargo ومشروعا npm وأفعال GitHub.
+# - التحديثات الاعتيادية أسبوعية، والصغرى والتصحيحية مجمّعة في طلب واحد لكل منظومة.
+# - تحديثات الأمان مجمّعة أيضًا (applies-to: security-updates) ولا تمنعها قواعد التجاهل أدناه:
+#   كل قاعدة تجاهل هنا مقيّدة بـ update-types، وهذا المفتاح لا يسري إلا على التحديثات الاعتيادية.
+#   لذلك لا تُستعمل هنا قواعد بالاسم وحده ولا بنطاق إصدارات، لأنها تحجب تحديثات الأمان كذلك.
+# - لا دمج تلقائي: كل طلب يمرّ ببوابات CI والفحص الأمني ومراجعة يدوية.
+# - THIRD_PARTY_NOTICES.md يُفحص في CI، فطلب Dependabot الذي يغيّر شجرة التبعيات يُدمج
+#   من فرع صيانة يعيد توليد الإشعارات (انظر CONTRIBUTING.md).
+# أسباب تأجيل الإصدارات الكبرى موثّقة في docs/security/DEPENDENCY-ADVISORIES.md.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -7,22 +15,71 @@ updates:
       interval: weekly
     groups:
       rust-minor-and-patch:
+        applies-to: version-updates
         update-types: [minor, patch]
+      rust-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # Tauri 2.13 نفسه مبني على windows-sys 0.61؛ رفع نسختنا وحدها يضيف نسخة ثانية بلا إصلاح.
+      - dependency-name: windows-sys
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: npm
     directory: /desktop/renderer
     schedule:
       interval: weekly
     groups:
       renderer-minor-and-patch:
+        applies-to: version-updates
         update-types: [minor, patch]
+      renderer-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # React 19 ترحيل مستقل: react وreact-dom وأنواعهما معًا، مع مراجعة الاختبارات.
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+      # @vitejs/plugin-react 6 يتطلب Vite 8: ترحيل واحد للاثنين معًا.
+      - dependency-name: vite
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
+      # TypeScript 7 (المترجم الأصلي الجديد) ترحيل مستقل للمشروعين معًا.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # أنواع Node تتبع أدنى إصدار مدعوم (engines)، لا أحدث إصدار منشور.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: npm
     directory: /contracts
     schedule:
       interval: weekly
     groups:
       contracts-minor-and-patch:
+        applies-to: version-updates
         update-types: [minor, patch]
+      contracts-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]

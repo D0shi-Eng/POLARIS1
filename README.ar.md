@@ -388,7 +388,7 @@ POLARIS، والتقرير يعرض الكلفة الثابتة التي يقل�
 | الواجهة (`npm test`، 2026-12-16) | 267 ناجح · 0 فاشل |
 | العقود (`npm run verify`، 2026-12-16) | 686 ناجح · 0 فاشل |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 تحذير |
-| `cargo audit` و`npm audit` | 0 ثغرة (8 تحذيرات من المصدر موثّقة) |
+| `cargo audit` و`npm audit` | 0 ثغرة · 0 تحذير |
 | عُدّة القياس الأصلية بنموذج حقيقي (`codex-cli:gpt-5.6-luna`) | 7/7 مهام، والإلغاء والجدولة وإعادة التشغيل: 29 فحصًا بلا فشل |
 
 يشغّل CI (`.github/workflows/ci.yml`، على Windows) كل ما سبق عند كل دفع وطلب دمج إلى `main`

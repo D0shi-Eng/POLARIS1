@@ -78,6 +78,14 @@ cd ../host; cargo build --release -p polaris-host --features custom-protocol
 5. حدّث `CHANGELOG.md` والتوثيق (بالعربية والإنجليزية) لكل تغيير يراه المستخدم.
 6. افتح طلب دمج إلى `develop` واملأ القالب.
 
+### تحديثات التبعيات
+
+يفتح Dependabot طلبات أسبوعية مجمّعة لـCargo ومشروعَي npm وأفعال GitHub، وقواعد التجاهل لا تحجب تحديثات الأمان أبدًا.
+لا يُدمج شيء تلقائيًّا. يتحقق CI من مطابقة `THIRD_PARTY_NOTICES.md` لشجرة التبعيات، فالطلب الذي يغيّر الشجرة يُدمج عبر فرع
+صيانة يطبّقه ويشغّل `node tools/repo-checks/notices.mjs --root .` (بعد `npm ci` في `contracts` و`desktop/renderer`
+و`cargo fetch` في `desktop/host`)، ويراجع تراخيص المكوّنات الجديدة، ويجتاز CI. التحديثات الكبرى المؤجّلة وأسبابها في
+`docs/security/DEPENDENCY-ADVISORIES.md`.
+
 لا تودِع أسرارًا ولا بيانات مستخدمين حقيقية ولا مسارات شخصية ولا لقطات خاصة. قيم الاختبار التي تشبه الاعتمادات يجب أن تكون
 مصطنعة بوضوح، وموسومة بـ`gitleaks:allow` مع السبب.
 
