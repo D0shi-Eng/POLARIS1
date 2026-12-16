@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "22.10.5",
-    "json-schema-to-typescript": "15.0.4",
+    "json-schema-to-typescript": "16.0.0",
     "typescript": "5.7.3"
   },
   "main": "./dist/src/index.js",
