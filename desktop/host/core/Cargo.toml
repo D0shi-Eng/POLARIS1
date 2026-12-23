@@ -18,7 +18,7 @@ boon.workspace = true
 polaris-host-providers = { path = "../providers" }
 # قاعدة بيانات المنتج المحلية الوحيدة. `bundled` يترجم SQLite نفسه فلا يعتمد على
 # نسخة النظام، والإصدار ثابت في القفل.
-rusqlite = { version = "0.42", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 # بصمات المحتوى وسلسلة التدقيق. تنفيذ SHA-256 من مكتبة RustCrypto لا يدويًا.
 sha2 = "0.11"
 # Phase-07: التحقق من توقيع بيان التحديث (Ed25519). تحقّق فقط في المنتج؛ التوقيع في الاختبار من بذرة ثابتة.
