@@ -9,25 +9,13 @@
  */
 export type ContractVersion = string;
 /**
- * Unique per attempt. Distinct from idempotency_key by design.
+ * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
 export type Uuid = string;
 /**
- * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
- */
-export type CorrelationId = string;
-/**
- * The IPC message_id or model output id that produced this invocation.
- */
-export type CausationId = string;
-/**
- * Constant across every retry of the same logical operation.
+ * Stable across retries of the same logical operation. Never changes when `attempt` changes.
  */
 export type IdempotencyKey = string;
-/**
- * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
- */
-export type Uuid1 = string;
 /**
  * Class of principal. Closed set: an unknown caller type is a contract violation, not an extension point.
  */
@@ -45,8 +33,6 @@ export type Slug = string;
  */
 export type SemVer = string;
 /**
- * Must be a subset of the descriptor's requested_effects. Enforced by INV-002, not by this schema.
- *
  * @minItems 1
  * @maxItems 64
  */
@@ -125,21 +111,41 @@ export type Timestamp = string;
  */
 export interface CapabilityInvocationV1 {
   contract_version: ContractVersion;
+  /**
+   * Unique per attempt. Distinct from idempotency_key by design.
+   */
   invocation_id: Uuid;
-  correlation_id: CorrelationId;
-  causation_id?: CausationId;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * The IPC message_id or model output id that produced this invocation.
+   */
+  causation_id?: Uuid;
+  /**
+   * Constant across every retry of the same logical operation.
+   */
   idempotency_key: IdempotencyKey;
-  mission_id: Uuid1;
-  agent_id?: Uuid1;
+  mission_id: Uuid;
+  agent_id?: Uuid;
   caller_identity: CallerIdentity;
   capability_id: Slug;
   capability_version: SemVer;
+  /**
+   * Must be a subset of the descriptor's requested_effects. Enforced by INV-002, not by this schema.
+   */
   requested_effects: EffectList;
-  resource?: ResourceRef1;
+  /**
+   * Primary subject of the invocation, when it has one.
+   */
+  resource?: ResourceRef;
   /**
    * Validated against the descriptor's input_schema_ref by the runtime; opaque here.
    */
-  arguments: {};
+  arguments: {
+    [k: string]: unknown;
+  };
   /**
    * @maxItems 16
    */
@@ -267,6 +273,9 @@ export interface CapabilityInvocationV1 {
    * 1 for the first try. Bounded so no retry loop is unbounded by construction.
    */
   attempt: number;
+  /**
+   * The confinement the runtime will actually apply, at or below what the descriptor requested.
+   */
   execution_constraints: ExecutionRequirements;
   /**
    * Policy state this invocation was prepared against. Present without building a Config Service in W2.
@@ -279,17 +288,20 @@ export interface CapabilityInvocationV1 {
 }
 export interface CallerIdentity {
   caller_type: CallerType;
-  principal_id: Uuid1;
+  principal_id: Uuid;
   trust_tier: TrustTier;
-  session_id: Uuid1;
+  session_id: Uuid;
+  /**
+   * Delegation is explicit and exactly one hop deep. Deeper chains require a contract revision, not nesting.
+   */
   on_behalf_of?: PrincipalRef;
 }
 /**
- * Delegation is explicit and exactly one hop deep. Deeper chains require a contract revision, not nesting.
+ * Non-recursive reference to a principal. Used for one delegation hop.
  */
 export interface PrincipalRef {
   caller_type: CallerType;
-  principal_id: Uuid1;
+  principal_id: Uuid;
 }
 export interface Effect {
   action: EffectAction;
@@ -316,27 +328,10 @@ export interface NetworkDestination {
   port: number;
   protocol: "HTTPS" | "HTTP" | "TCP" | "UDP";
 }
-/**
- * Primary subject of the invocation, when it has one.
- */
-export interface ResourceRef1 {
-  kind: ResourceKind;
-  /**
-   * Opaque to Core. Interpreted only by the platform adapter that owns the resource kind.
-   */
-  locator: string;
-  /**
-   * SUBTREE is only meaningful for hierarchical kinds such as FILESYSTEM_PATH.
-   */
-  scope?: "EXACT" | "SUBTREE";
-}
 export interface ProvenanceRef {
   kind: "AUDIT_EVENT" | "MODEL_OUTPUT" | "CAPABILITY_RESULT" | "USER_INPUT";
-  ref: Uuid1;
+  ref: Uuid;
 }
-/**
- * The confinement the runtime will actually apply, at or below what the descriptor requested.
- */
 export interface ExecutionRequirements {
   confinement: "NONE" | "CONFINED";
   filesystem_scope: FilesystemScope;

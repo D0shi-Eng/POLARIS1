@@ -17,23 +17,19 @@ export type DesktopRequestPayloadV1 =
  * Lowercase namespaced identifier used for capability and policy names.
  */
 export type Slug = string;
-/**
- * Identifier of a settings section. Bounded as a Slug rather than enumerated: the section catalogue is P01-W6's to decide, while its shape is settled here. A free string is still unrepresentable.
- */
-export type SettingSectionId = string;
-/**
- * Identifier of one setting inside a section.
- */
-export type SettingId = string;
 
 /**
  * Bootstrap takes no parameters. It is an empty closed object rather than an absent payload: the envelope already requires `payload`, and a closed empty object states that nothing may be smuggled in beside it. The contract version travels on the envelope, so the payload does not restate it.
  */
-export interface DesktopBootstrapRequestV1 {}
+export interface DesktopBootstrapRequestV1 {
+  [k: string]: never;
+}
 /**
  * Runtime status takes no parameters, for the same reason as bootstrap.
  */
-export interface DesktopRuntimeStatusRequestV1 {}
+export interface DesktopRuntimeStatusRequestV1 {
+  [k: string]: never;
+}
 export interface DesktopCapabilityAvailabilityRequestV1 {
   /**
    * A bounded, explicit query. There is deliberately no 'all capabilities' wildcard: an unbounded query is a small dispatcher.
@@ -49,19 +45,26 @@ export interface DesktopSettingsDescribeRequestV1 {
    *
    * @minItems 1
    * @maxItems 32
+   *
+   * Items: Identifier of a settings section. Bounded as a Slug rather than enumerated: the section catalogue is P01-W6's to decide, while its shape is settled here. A free string is still unrepresentable.
    */
-  section_ids?: [SettingSectionId, ...SettingSectionId[]];
+  section_ids?: [Slug, ...Slug[]];
 }
 /**
  * Reads one named section. A read spanning sections is not expressible, so a single request can never become a settings dump.
  */
 export interface DesktopSettingsReadRequestV1 {
-  section_id: SettingSectionId;
+  /**
+   * Identifier of a settings section. Bounded as a Slug rather than enumerated: the section catalogue is P01-W6's to decide, while its shape is settled here. A free string is still unrepresentable.
+   */
+  section_id: Slug;
   /**
    * Restricts the read to named settings inside the section. Absent means the whole section.
    *
    * @minItems 1
    * @maxItems 64
+   *
+   * Items: Identifier of one setting inside a section.
    */
-  setting_ids?: [SettingId, ...SettingId[]];
+  setting_ids?: [Slug, ...Slug[]];
 }

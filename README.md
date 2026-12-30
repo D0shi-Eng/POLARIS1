@@ -79,7 +79,7 @@ for your approval, and every result carries the evidence it was built from.
 | WebView2 Runtime | Evergreen (ships with Windows 11) |
 | Rust toolchain | 1.89 or newer, MSVC target `x86_64-pc-windows-msvc` |
 | Visual Studio Build Tools | 2022 with "Desktop development with C++" |
-| Node.js | 22 LTS or newer (24 is what I test with and what CI uses); missions can use it too when it is installed |
+| Node.js | 22.22.2 or newer (24 is what I test with and what CI uses); missions can use it too when it is installed |
 | Python | 3.11 or newer on PATH for the code sandbox (optional; POLARIS keeps its own copy) |
 | Microsoft Edge | Any current version, for the real-browser tool |
 | A model | At least one: a local OpenAI-compatible server (for example `llama-server` on `127.0.0.1:8080`), Ollama, LM Studio, a remote API key, or the Codex or Claude CLI |
@@ -116,7 +116,7 @@ sandbox and desktop APIs, and `maint` and `harness` cover maintenance and measur
 | `jsdom` | 25.0.1 (UI tests) |
 
 **Contracts (`contracts`):** JSON Schemas for every IPC request, result and audit event, with
-generated TypeScript types and 686 positive and negative fixture tests.
+generated TypeScript types and 687 positive and negative fixture tests.
 
 ## Build and run
 
@@ -394,7 +394,7 @@ composer does not change.
 | `cargo test --workspace --exclude polaris-host` (2026-12-16, Linux) | 1518 passed · 0 failed · 21 ignored (real-model, embedding-server and public-network measurements) |
 | `cargo test --workspace` (2026-12-16, CI on `windows-latest`, including the Windows app crate) | 1545 passed · 0 failed · 22 ignored |
 | Renderer (`npm test`, 2026-12-16) | 267 passed · 0 failed |
-| Contracts (`npm run verify`, 2026-12-16) | 686 passed · 0 failed |
+| Contracts (`npm run verify`, 2026-12-30) | 687 passed · 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 warnings |
 | `cargo audit` / `npm audit` | 0 vulnerabilities · 0 warnings |
 | Native harness, real model (`codex-cli:gpt-5.6-luna`) | 7/7 missions; cancel, schedule and restart: 29 checks, 0 failed |

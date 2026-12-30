@@ -12,59 +12,65 @@ export type ContractVersion = string;
  * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
 export type Uuid = string;
-/**
- * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
- */
-export type CorrelationId = string;
-/**
- * Identifier of the immediately preceding message that caused this one.
- */
-export type CausationId = string;
 export type Obligation =
-  | {
+  | ({
       type: "REQUIRE_APPROVAL";
       approver?: "END_USER" | "OPERATOR";
       expires_in_seconds?: number;
-    }
-  | {
+    } & {
+      type: "REQUIRE_APPROVAL";
+    })
+  | ({
       type: "REQUIRE_CONFINEMENT";
       requirements: ExecutionRequirements;
-    }
-  | {
+    } & {
+      type: "REQUIRE_CONFINEMENT";
+    })
+  | ({
       type: "RESTRICT_FILESYSTEM";
       /**
        * @minItems 1
        * @maxItems 64
        */
       paths: [ResourceRef, ...ResourceRef[]];
-    }
+    } & {
+      type: "RESTRICT_FILESYSTEM";
+    })
   | {
       type: "PROHIBIT_NETWORK";
     }
-  | {
+  | ({
       type: "REQUIRE_BROKERED_EGRESS";
       /**
        * @minItems 1
        * @maxItems 64
        */
       allowed_destinations: [NetworkDestination, ...NetworkDestination[]];
-    }
-  | {
+    } & {
+      type: "REQUIRE_BROKERED_EGRESS";
+    })
+  | ({
       type: "AUDIT";
       level: "STANDARD" | "DETAILED";
-    }
-  | {
+    } & {
+      type: "AUDIT";
+    })
+  | ({
       type: "REDACT";
       /**
        * @minItems 1
        * @maxItems 32
        */
       pointers: [string, ...string[]];
-    }
-  | {
+    } & {
+      type: "REDACT";
+    })
+  | ({
       type: "MAX_BYTES";
       max_bytes: number;
-    };
+    } & {
+      type: "MAX_BYTES";
+    });
 /**
  * EXPLICIT_GRANT: only paths granted per task, reverted on completion (the W1-proven mode).
  */
@@ -111,8 +117,14 @@ export interface PolicyDecisionV1 {
   contract_version: ContractVersion;
   decision_id: Uuid;
   invocation_id: Uuid;
-  correlation_id: CorrelationId;
-  causation_id?: CausationId;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * Identifier of the immediately preceding message that caused this one.
+   */
+  causation_id?: Uuid;
   result: "ALLOW" | "DENY";
   /**
    * @maxItems 32

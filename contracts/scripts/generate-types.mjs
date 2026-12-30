@@ -65,6 +65,26 @@ function stripTypeInexpressibleConditionals(node) {
   return out;
 }
 
+// كائن بلا `properties` ولا `additionalProperties` مفتوح في JSON Schema: محتواه بيانات يفحصها غير هذا المخطط
+// (معاملات القدرة، حمولة المغلّف، معاينة المخرَج). المولّد 17 مع `additionalProperties: false` يترجمه إلى
+// `{ [k: string]: never }`، أي كائن فارغ حتمًا، وهذا يخالف المخطط. فيُصرَّح بانفتاحه في نسخة التوليد وحدها، فيصير
+// `unknown` يُلزم القارئ بالفحص. يسري على مواضع الأنواع فقط، لا على شظايا الشروط (`not` و`if` و`then`).
+const SHAPE_KEYWORDS = ["properties", "additionalProperties", "patternProperties", "allOf", "anyOf", "oneOf", "enum", "const", "$ref", "tsType"];
+
+export function declareOpenObjects(node) {
+  if (node === null || typeof node !== "object" || Array.isArray(node)) return node;
+  const out = { ...node };
+  for (const key of ["properties", "$defs"]) {
+    if (out[key] !== undefined) out[key] = Object.fromEntries(Object.entries(out[key]).map(([name, child]) => [name, declareOpenObjects(child)]));
+  }
+  for (const key of ["oneOf", "anyOf", "allOf", "prefixItems"]) {
+    if (Array.isArray(out[key])) out[key] = out[key].map(declareOpenObjects);
+  }
+  if (out.items !== undefined) out.items = declareOpenObjects(out.items);
+  if (out.type === "object" && !SHAPE_KEYWORDS.some((key) => key in out)) out.additionalProperties = true;
+  return out;
+}
+
 // المرحلة الوسيطة تعيش في مجلد مؤقت خاص بنظام التشغيل، لا داخل شجرة المشروع:
 // شجرة المشروع قد تكون على نظام ملفات يمنع الحذف، وملف أداة عابر لا يجوز أن يبقى
 // في مسار قد يُخلط بمصدر الحقيقة. الشجرة تُنسخ كاملة بعد التجريد حتى تُحلّ المراجع
@@ -76,7 +96,7 @@ async function stageStrippedSchemas(stageDir) {
     const target = join(stageDir, rel);
     await mkdir(dirname(target), { recursive: true });
     const schema = JSON.parse(await readFile(abs, "utf8"));
-    await writeFile(target, JSON.stringify(stripTypeInexpressibleConditionals(schema), null, 2), "utf8");
+    await writeFile(target, JSON.stringify(declareOpenObjects(stripTypeInexpressibleConditionals(schema)), null, 2), "utf8");
   }
   // وحدة أنواع تُولَّد لكل مخطط عقد مُصدَّر في جذر schemas — أي ‎*.vN.schema.json‎ —
   // ولا تُولَّد لملفات المفردات المشتركة. المفردات (‎common/‎ ومثيلاتها في الجذر مثل

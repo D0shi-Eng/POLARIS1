@@ -133,10 +133,6 @@ export type TaskState =
   | "INTERRUPTED"
   | "UNVERIFIED_DONE";
 /**
- * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
- */
-export type Uuid1 = string;
-/**
  * Explicit dependency semantics. Readiness is decided by these, never by array order.
  */
 export type DependencyKind = "REQUIRES_SUCCESS" | "REQUIRES_COMPLETION";
@@ -390,7 +386,10 @@ export interface TaskViewV1 {
   task_type: TaskType;
   state: TaskState;
   assigned_agent_id?: Uuid;
-  parent_task_id?: Uuid1;
+  /**
+   * The step this one belongs to: a step of the agent's plan, or a delegated helper's step (ADR-039).
+   */
+  parent_task_id?: Uuid;
   /**
    * @maxItems 64
    */

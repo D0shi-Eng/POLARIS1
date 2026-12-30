@@ -33,7 +33,7 @@ Windows.
 | Tool | Version |
 |---|---|
 | Rust | 1.89 or newer (MSVC target on Windows) |
-| Node.js | 22 LTS or newer (CI uses 24) |
+| Node.js | 22.22.2 or newer (CI uses 24) |
 | Visual Studio Build Tools 2022 | "Desktop development with C++" (Windows only) |
 
 ```bash

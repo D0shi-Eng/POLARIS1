@@ -13,14 +13,6 @@ export type ContractVersion = string;
  */
 export type Uuid = string;
 /**
- * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
- */
-export type CorrelationId = string;
-/**
- * Identifier of the immediately preceding message that caused this one.
- */
-export type CausationId = string;
-/**
  * RFC 3339 instant, UTC only, trailing 'Z' required. Local offsets are rejected so ordering is total and canonicalisation is stable.
  */
 export type Timestamp = string;
@@ -93,10 +85,6 @@ export type ErrorCode =
  * Lowercase hex SHA-256 digest.
  */
 export type Sha256Hex = string;
-/**
- * Lowercase hex SHA-256 digest.
- */
-export type Sha256Hex1 = string;
 
 /**
  * A causal, replayable record. Not a log line: every event names its actor, its cause and the decision that authorised it.
@@ -133,8 +121,14 @@ export interface AuditEventV1 {
     | "SYSTEM_RESUMED"
     | "COMPLETION_PROOF_CREATED"
     | "COMPLETION_PROOF_FAILED";
-  correlation_id: CorrelationId;
-  causation_id?: CausationId;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * Identifier of the immediately preceding message that caused this one.
+   */
+  causation_id?: Uuid;
   occurred_at: Timestamp;
   /**
    * Monotonic per correlation_id. Breaks timestamp ties so ordering is total and hash chaining is well-defined.
@@ -187,10 +181,13 @@ export interface CallerIdentity {
   principal_id: Uuid;
   trust_tier: TrustTier;
   session_id: Uuid;
+  /**
+   * Delegation is explicit and exactly one hop deep. Deeper chains require a contract revision, not nesting.
+   */
   on_behalf_of?: PrincipalRef;
 }
 /**
- * Delegation is explicit and exactly one hop deep. Deeper chains require a contract revision, not nesting.
+ * Non-recursive reference to a principal. Used for one delegation hop.
  */
 export interface PrincipalRef {
   caller_type: CallerType;
@@ -248,5 +245,8 @@ export interface Integrity {
   canonicalization: "POLARIS-CJSON-1";
   hash_alg: "SHA-256";
   hash: Sha256Hex;
-  prev_hash?: Sha256Hex1;
+  /**
+   * Reserved for the audit hash chain. W2 defines the field; it builds no chain.
+   */
+  prev_hash?: Sha256Hex;
 }
