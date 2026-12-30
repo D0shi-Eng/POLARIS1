@@ -36,7 +36,7 @@ export type ErrorCode =
  */
 export type Redaction = "STRIP_INTERNAL_DETAIL" | "STRIP_ALL_DETAIL";
 /**
- * Localization key for the message shown. The contract carries no prose.
+ * Localization key, not localized prose. The contract carries the key; the renderer resolves the text. A translated string never crosses this boundary.
  */
 export type DisplayKey = string;
 
@@ -79,5 +79,8 @@ export interface DesktopErrorMappingEntry {
    */
   detail_may_cross_boundary: boolean;
   default_redaction: Redaction;
+  /**
+   * Localization key for the message shown. The contract carries no prose.
+   */
   display_key: DisplayKey;
 }

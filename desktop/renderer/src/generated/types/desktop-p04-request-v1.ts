@@ -55,16 +55,14 @@ export type ToolEffect =
   | "WORKSPACE_READ"
   | "WORKSPACE_WRITE"
   | "SANDBOXED_EXECUTION";
-/**
- * Identifier the host issues for a registered MCP server. The server never chooses it.
- */
-export type McpServerId = string;
 export type ApprovalDecision = "GRANT" | "DENY";
 
 /**
  * Lists every skill the host knows, enabled or not. No side effect.
  */
-export interface SkillListRequestV1 {}
+export interface SkillListRequestV1 {
+  [k: string]: never;
+}
 export interface SkillGetRequestV1 {
   skill_id: SkillId;
 }
@@ -89,7 +87,9 @@ export interface ToolActivityListRequestV1 {
   mission_id?: Uuid;
   limit?: number;
 }
-export interface McpListRequestV1 {}
+export interface McpListRequestV1 {
+  [k: string]: never;
+}
 /**
  * Registers an MCP server. Registration alone discovers nothing and grants nothing beyond this ceiling.
  */
@@ -118,14 +118,20 @@ export interface McpRegisterRequestV1 {
     | [ToolEffect, ToolEffect, ToolEffect, ToolEffect, ToolEffect, ToolEffect, ToolEffect, ToolEffect, ToolEffect];
 }
 export interface McpConfigureRequestV1 {
-  server_id: McpServerId;
+  /**
+   * Identifier the host issues for a registered MCP server. The server never chooses it.
+   */
+  server_id: Uuid;
   enabled: boolean;
 }
 /**
  * Re-discovers the tools of one server. Every discovered tool is validated again; a server that changed a tool definition has its old descriptor replaced only after the new one passes.
  */
 export interface McpRefreshRequestV1 {
-  server_id: McpServerId;
+  /**
+   * Identifier the host issues for a registered MCP server. The server never chooses it.
+   */
+  server_id: Uuid;
 }
 export interface ApprovalListRequestV1 {
   mission_id?: Uuid;

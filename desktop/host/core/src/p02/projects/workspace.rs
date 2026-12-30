@@ -10,18 +10,14 @@ use crate::p02::errors::P02Error;
 
 /// هل هذا الكائن نقطة إعادة توجيه (رابط رمزي أو وصلة)؟
 pub fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
+    let reparse = metadata.file_type().is_symlink();
     #[cfg(windows)]
-    {
+    let reparse = reparse || {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    false
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    };
+    reparse
 }
 
 /// يزيل بادئة المسار الحرفي `\\?\` من مسار قرص محلي، ويرفض ما سواه.

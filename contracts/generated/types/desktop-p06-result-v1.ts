@@ -24,7 +24,7 @@ export type DesktopPhase06ResultPayloadV1 =
   | PricingListResultV1
   | PricingSetResultV1
   | PricingRemoveResultV1
-  | ObservabilityHealthResultV1
+  | HealthOverviewV1
   | ObservabilityEventsResultV1
   | ObservabilityMetricsResultV1
   | ObservabilityErrorsResultV1
@@ -35,7 +35,7 @@ export type DesktopPhase06ResultPayloadV1 =
   | ConfigSetResultV1
   | ConfigResetResultV1;
 /**
- * A connector identifier issued by the host at registration.
+ * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
 export type Uuid = string;
 /**
@@ -77,10 +77,6 @@ export type ToolEffect =
 export type RiskClass = "LOW" | "MODERATE" | "HIGH" | "CRITICAL";
 export type ConnectorStatus = "REGISTERED" | "ENABLED" | "DISABLED";
 export type ProvenanceOrigin = "USER_REGISTERED" | "OPENAPI_IMPORT" | "BUILT_IN_PRESET";
-/**
- * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
- */
-export type Uuid1 = string;
 /**
  * Lowercase hex SHA-256 digest.
  */
@@ -242,6 +238,9 @@ export interface ConnectorViewV1 {
   registered_at: Timestamp;
 }
 export interface ConnectorDescriptorV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   provider: ConnectorProvider;
   display_name_key: string;
@@ -301,7 +300,7 @@ export interface ConnectorCapabilityV1 {
 }
 export interface ConnectorProvenanceV1 {
   origin: ProvenanceOrigin;
-  import_id: Uuid1 | null;
+  import_id: Uuid | null;
   spec_digest: Sha256Hex | null;
   registered_at: Timestamp;
 }
@@ -351,7 +350,7 @@ export interface RestViewV1 {
   max_concurrent: number;
 }
 export interface WorkspaceConfigV1 {
-  project_id: Uuid1;
+  project_id: Uuid;
 }
 export interface ConnectorGetResultV1 {
   connector: ConnectorViewV1;
@@ -829,11 +828,14 @@ export interface IdempotencyHeader {
  * One connector call as recorded: a bounded summary of untrusted content, never the raw body.
  */
 export interface ConnectorInvocationV1 {
-  invocation_id: Uuid1;
+  invocation_id: Uuid;
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   operation_id: OperationId;
-  mission_id?: Uuid1;
-  task_id?: Uuid1;
+  mission_id?: Uuid;
+  task_id?: Uuid;
   action: OperationAction;
   status: InvocationOutcome;
   attempts: number;
@@ -862,17 +864,26 @@ export interface ConnectorResultV1 {
   connector: ConnectorViewV1;
 }
 export interface ConnectorRemoveResultV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   removed: boolean;
   tools_removed: number;
 }
 export interface ConnectorTestResultV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   probe_operation?: OperationId;
   health: HealthRecordV1;
   reason_code?: ReasonCode;
 }
 export interface ConnectorCredentialResultV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   outcome: "STORED" | "CLEARED" | "PROMPT_CANCELLED" | "STORE_UNAVAILABLE" | "NOT_APPLICABLE" | "NOTHING_TO_CLEAR";
   auth: ConnectorAuthStateV1;
@@ -881,7 +892,7 @@ export interface ConnectorCredentialResultV1 {
  * Proposed operations and every rejected one with its reason. Document text is shown as data; nothing is enabled.
  */
 export interface ConnectorOpenapiImportResultV1 {
-  import_id: Uuid1;
+  import_id: Uuid;
   title: string;
   suggested_base_url?: string;
   /**
@@ -1003,15 +1014,15 @@ export interface UsageListResultV1 {
   records: UsageRecordV1[];
 }
 export interface UsageRecordV1 {
-  record_id: Uuid1;
+  record_id: Uuid;
   recorded_at: Timestamp;
   category: UsageCategory;
   subject_id: string;
-  mission_id: Uuid1 | null;
-  project_id: Uuid1 | null;
+  mission_id: Uuid | null;
+  project_id: Uuid | null;
   provider_id: string | null;
   model_id: string | null;
-  connector_id: Uuid1 | null;
+  connector_id: Uuid | null;
   tool_id: ToolId | null;
   input_tokens: number | null;
   output_tokens: number | null;
@@ -1045,7 +1056,7 @@ export interface BudgetStatusV1 {
   used_display: string;
 }
 export interface BudgetV1 {
-  budget_id: Uuid1;
+  budget_id: Uuid;
   scope: BudgetScope;
   scope_key: string;
   dimension: BudgetDimension;
@@ -1057,7 +1068,7 @@ export interface BudgetV1 {
   updated_at: Timestamp;
 }
 export interface BudgetUseV1 {
-  budget_id: Uuid1;
+  budget_id: Uuid;
   scope: BudgetScope;
   scope_key: string;
   dimension: BudgetDimension;
@@ -1074,7 +1085,7 @@ export interface BudgetSetResultV1 {
   limit_display: string;
 }
 export interface BudgetRemoveResultV1 {
-  budget_id: Uuid1;
+  budget_id: Uuid;
   removed: boolean;
 }
 export interface PricingListResultV1 {
@@ -1093,7 +1104,7 @@ export interface PricingViewV1 {
   provenance: "ESTIMATED";
 }
 export interface PricingEntryV1 {
-  pricing_id: Uuid1;
+  pricing_id: Uuid;
   target_kind: PricingTarget;
   target_id: string;
   unit: PricingUnit;
@@ -1106,10 +1117,10 @@ export interface PricingSetResultV1 {
   entry: PricingViewV1;
 }
 export interface PricingRemoveResultV1 {
-  pricing_id: Uuid1;
+  pricing_id: Uuid;
   removed: boolean;
 }
-export interface ObservabilityHealthResultV1 {
+export interface HealthOverviewV1 {
   measured_at: Timestamp;
   overall: HealthState;
   /**
@@ -1130,14 +1141,14 @@ export interface ObservabilityEventsResultV1 {
  * A structured diagnostic event: codes only. No prompt text, secret, header, page content or connector payload can be represented.
  */
 export interface ObsEventV1 {
-  event_id: Uuid1;
+  event_id: Uuid;
   timestamp: Timestamp;
   component: Component;
   category: EventCategory;
   severity: Severity;
-  mission_id?: Uuid1;
-  task_id?: Uuid1;
-  agent_id?: Uuid1;
+  mission_id?: Uuid;
+  task_id?: Uuid;
+  agent_id?: Uuid;
   operation: string;
   result: string;
   duration_ms?: number;
@@ -1326,7 +1337,7 @@ export interface ObservabilityAlertsResultV1 {
   alerts: AlertV1[];
 }
 export interface AlertV1 {
-  alert_id: Uuid1;
+  alert_id: Uuid;
   kind: AlertKind;
   severity: AlertSeverity;
   subject: string;
@@ -1407,15 +1418,6 @@ export interface DiagnosticsVersionsV1 {
   storage_schema: number;
   config_schema: number;
 }
-export interface HealthOverviewV1 {
-  measured_at: Timestamp;
-  overall: HealthState;
-  /**
-   * @minItems 0
-   * @maxItems 200
-   */
-  components: HealthRecordV1[];
-}
 export interface ReasonCountV1 {
   component: Component;
   reason_code: ReasonCode;
@@ -1437,6 +1439,9 @@ export interface SensitiveStatusV1 {
   last_updated?: Timestamp | null;
 }
 export interface DiagnosticsConnectorV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   provider: ConnectorProvider;
   category: ConnectorCategory;
@@ -1547,8 +1552,8 @@ export interface ConfigEffectiveResultV1 {
   sensitive: SensitiveStatusV1[];
 }
 export interface ConfigScopeV1 {
-  project_id: Uuid1 | null;
-  mission_id: Uuid1 | null;
+  project_id: Uuid | null;
+  mission_id: Uuid | null;
 }
 /**
  * One effective value and where it came from. ignored_layers lists a project or mission value that tried to widen a security-bearing setting.

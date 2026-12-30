@@ -177,11 +177,7 @@ export type ModelCapability =
  */
 export type ModelAvailability = "AVAILABLE" | "MISSING" | "PROVIDER_UNREACHABLE" | "UNKNOWN";
 /**
- * Stable model identity: <provider_id>:<provider_model_id>. Quotes, angle brackets, backslash, backtick and whitespace are unrepresentable.
- */
-export type ModelId1 = string;
-/**
- * The reasoning effort the user chose for every provider and model. Absent: each provider's default.
+ * How much hidden reasoning the user asks every provider for. MAX is the provider's highest level; a compatible interface that stops at high receives high.
  */
 export type ReasoningEffortLevel = "LOW" | "MEDIUM" | "HIGH" | "MAX";
 /**
@@ -585,7 +581,13 @@ export interface Pricing {
 export interface ModelPreferences {
   default_model_id?: ModelId;
   review_model_id?: ModelId;
-  monitor_model_id?: ModelId1;
+  /**
+   * ADR-041: the model the user chose for the reasoning-blind action monitor. Absent: no monitor, and tier-3 actions keep their human approval.
+   */
+  monitor_model_id?: ModelId;
+  /**
+   * The reasoning effort the user chose for every provider and model. Absent: each provider's default.
+   */
   reasoning_effort?: ReasoningEffortLevel;
 }
 export interface ModelConfigureResultV1 {

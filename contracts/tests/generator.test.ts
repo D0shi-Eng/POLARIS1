@@ -326,3 +326,17 @@ test("GEN-008 desktop request payload bindings still validate after regeneration
   const cross = { ...swapped, operation: "desktop.capability.availability" };
   assert.equal(validateContract("IPCEnvelopeV1", cross).ok, false);
 });
+
+// json-schema-to-typescript 17 يترجم كائنًا بلا قيد معلن إلى `{ [k: string]: never }` حين تكون additionalProperties: false.
+// هذا كذب على القارئ: المخطط يقبل أي محتوى. الطلب الفارغ حقًّا (additionalProperties: false في المخطط) يبقى `never`.
+test("GEN: an open object in a schema is generated as unknown, a closed empty one as never", async () => {
+  const generator = (await import(GENERATOR_URL.href)) as GeneratorModule;
+  const modules = new Map((await generator.generate({ check: true })).map((m) => [m.file, m.content]));
+  const invocation = modules.get("capability-invocation-v1.ts") ?? "";
+  assert.match(invocation, /arguments: \{\s*\[k: string\]: unknown;\s*\}/);
+  const result = modules.get("desktop-p08-result-v1.ts") ?? "";
+  assert.match(result, /preview: \{\s*\[k: string\]: unknown;\s*\}/);
+  assert.doesNotMatch(result, /: never;/);
+  const request = modules.get("desktop-request-v1.ts") ?? "";
+  assert.match(request, /interface DesktopBootstrapRequestV1 \{\s*\[k: string\]: never;\s*\}/);
+});

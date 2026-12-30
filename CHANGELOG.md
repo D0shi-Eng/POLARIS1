@@ -43,8 +43,15 @@ All notable changes to POLARIS are recorded here. The format follows
 - serde_json 1.0.151 → 1.0.157 (RUSTSEC-2026-0650, -0649, -0659), serde 1.0.229 (yanked) → 1.0.230,
   and npm semver 6.3.1 → 6.3.2 (GHSA-rfgr-cjwv-66j6).
 
+- jsdom 25.0.1 → 31.3.0 in the renderer tests: brings parse5 8.1.1, which fixes GHSA-wp8c-jm64-5g84 (high,
+  denial of service). parse5 is used by tests only and is not shipped.
+
 ### Dependencies
 
+- rusqlite 0.44, base64 0.23, ajv 8.21, json-schema-to-typescript 17 and taiki-e/install-action 2.91.5.
+  Generated contract types now describe free-form objects as `unknown` values. Working on the contracts or the
+  renderer needs Node.js 22.22.2 or newer.
+- Clippy in Rust 1.101 is clean again: two test modules moved to the end of their files.
 - Tauri 2.11.5 → 2.13.1 (crates and `@tauri-apps/api`/`cli`): removes all eight `cargo audit` warnings
   (glib, chrono, proc-macro-error and five `unic-*` crates) and shrinks the Cargo graph from 1055 to 438
   crates. Also miniz_oxide 0.9.1 (rejects incomplete Huffman trees in untrusted ZIP and PDF streams),

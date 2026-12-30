@@ -74,17 +74,13 @@ export type NetworkPolicy =
  */
 export type ToolTrustClass = "TRUSTED_RUNTIME" | "MCP_UNTRUSTED";
 /**
- * Identifier the host issues for a registered MCP server. The server never chooses it.
+ * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
-export type McpServerId = string;
+export type Uuid = string;
 /**
  * Lowercase hex SHA-256 digest.
  */
 export type Sha256Hex = string;
-/**
- * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
- */
-export type Uuid = string;
 export type ToolInvocationStatus = "SUCCEEDED" | "FAILED" | "DENIED" | "TIMED_OUT" | "CANCELLED" | "AWAITING_APPROVAL";
 /**
  * Why the gateway refused or ended an invocation. Closed: a refusal is always one of these, never free prose.
@@ -202,7 +198,10 @@ export interface ToolViewV1 {
   output_schema_ref: BoundedLabel;
   provenance: {
     origin: BoundedLabel;
-    server_id?: McpServerId;
+    /**
+     * Identifier the host issues for a registered MCP server. The server never chooses it.
+     */
+    server_id?: Uuid;
     server_name?: BoundedLabel;
     /**
      * What the server asked for. It is a request, never a grant: the effective effects are the intersection with what the user granted the server.
@@ -347,7 +346,10 @@ export interface McpListResultV1 {
   servers: McpServerViewV1[];
 }
 export interface McpServerViewV1 {
-  server_id: McpServerId;
+  /**
+   * Identifier the host issues for a registered MCP server. The server never chooses it.
+   */
+  server_id: Uuid;
   name: BoundedLabel;
   /**
    * The loopback endpoint as the host resolved it. It carries no credential because a tool server is never given one.

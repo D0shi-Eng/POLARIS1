@@ -109,31 +109,6 @@ pub fn scaled_output_tokens(requested: u64, window: Option<u64>, model_max: Opti
     target.max(requested)
 }
 
-#[cfg(test)]
-mod scaled_output_tests {
-    use super::{scaled_output_tokens, MAX_SCALED_OUTPUT_TOKENS};
-
-    // DEF-10 (قِيس 2026-10-29، B2): سقف 4096 ثابت على نافذة 262k قطع `write_file` لملف ≈ 9 KB مرتين.
-    #[test]
-    fn large_window_raises_the_cap() {
-        assert_eq!(scaled_output_tokens(4_096, Some(262_144), None), MAX_SCALED_OUTPUT_TOKENS);
-        assert_eq!(scaled_output_tokens(4_096, Some(65_536), None), 8_192);
-    }
-
-    #[test]
-    fn small_or_unknown_window_keeps_the_request() {
-        assert_eq!(scaled_output_tokens(4_096, Some(16_384), None), 4_096);
-        assert_eq!(scaled_output_tokens(4_096, None, None), 4_096);
-    }
-
-    #[test]
-    fn declared_model_limit_bounds_the_raise() {
-        assert_eq!(scaled_output_tokens(4_096, Some(262_144), Some(8_000)), 8_000);
-        // حدّ معلن أدنى من المطلوب لا يُنزل المطلوب: السلوك السابق كما هو.
-        assert_eq!(scaled_output_tokens(4_096, Some(262_144), Some(2_000)), 4_096);
-    }
-}
-
 /// السقف المطلق لنداء بمهلة خمول. محدود دائمًا.
 pub const MAX_STREAMING_CEILING_MS: u64 = 900_000;
 
@@ -808,5 +783,30 @@ pub fn observed_health(result: &InvokeResult) -> Option<(HealthState, HealthReas
         OutcomeCode::RateLimited => Some((HealthState::RateLimited, HealthReason::RateLimited)),
         OutcomeCode::AuthFailed => Some((HealthState::AuthFailed, HealthReason::CredentialRejected)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod scaled_output_tests {
+    use super::{scaled_output_tokens, MAX_SCALED_OUTPUT_TOKENS};
+
+    // DEF-10 (قِيس 2026-10-29، B2): سقف 4096 ثابت على نافذة 262k قطع `write_file` لملف ≈ 9 KB مرتين.
+    #[test]
+    fn large_window_raises_the_cap() {
+        assert_eq!(scaled_output_tokens(4_096, Some(262_144), None), MAX_SCALED_OUTPUT_TOKENS);
+        assert_eq!(scaled_output_tokens(4_096, Some(65_536), None), 8_192);
+    }
+
+    #[test]
+    fn small_or_unknown_window_keeps_the_request() {
+        assert_eq!(scaled_output_tokens(4_096, Some(16_384), None), 4_096);
+        assert_eq!(scaled_output_tokens(4_096, None, None), 4_096);
+    }
+
+    #[test]
+    fn declared_model_limit_bounds_the_raise() {
+        assert_eq!(scaled_output_tokens(4_096, Some(262_144), Some(8_000)), 8_000);
+        // حدّ معلن أدنى من المطلوب لا يُنزل المطلوب: السلوك السابق كما هو.
+        assert_eq!(scaled_output_tokens(4_096, Some(262_144), Some(2_000)), 4_096);
     }
 }

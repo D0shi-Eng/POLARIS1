@@ -74,7 +74,9 @@ export type AddableSourceType = "FILE" | "FOLDER" | "TEXT_NOTE" | "USER_INSTRUCT
 /**
  * Lists every registered provider with its last known health. No network access.
  */
-export interface ProviderListRequestV1 {}
+export interface ProviderListRequestV1 {
+  [k: string]: never;
+}
 export interface ProviderConfigureRequestV1 {
   provider_id: ProviderId;
   enabled?: boolean;

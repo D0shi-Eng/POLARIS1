@@ -22,10 +22,10 @@ import type {
   ConnectorResultV1,
   ConnectorTestResultV1,
   DiagnosticsExportResultV1,
+  HealthOverviewV1,
   ObservabilityAlertsResultV1,
   ObservabilityErrorsResultV1,
   ObservabilityEventsResultV1,
-  ObservabilityHealthResultV1,
   ObservabilityMetricsResultV1,
   PricingListResultV1,
   PricingRemoveResultV1,
@@ -178,7 +178,7 @@ export class Phase06Client {
 
   // ── الرصد ─────────────────────────────────────────────────────────────────
 
-  health(): Promise<CallResult<ObservabilityHealthResultV1>> {
+  health(): Promise<CallResult<HealthOverviewV1>> {
     return this.call("observability.health", {}, READ_TIMEOUT_MS);
   }
 

@@ -29,7 +29,7 @@
 | الأداة | الإصدار |
 |---|---|
 | Rust | ‏1.89 أو أحدث (هدف MSVC على Windows) |
-| Node.js | ‏22 LTS أو أحدث (CI يستعمل 24) |
+| Node.js | ‏22.22.2 أو أحدث (CI يستعمل 24) |
 | Visual Studio Build Tools 2022 | «Desktop development with C++» (على Windows فقط) |
 
 ```bash

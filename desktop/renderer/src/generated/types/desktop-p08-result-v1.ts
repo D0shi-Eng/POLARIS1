@@ -178,6 +178,9 @@ export type ScheduleSpecV1 =
           ];
       time: string;
     }
+  /**
+   * Days of the month 1..31 at one time. A month without a chosen day (31 in April) does not run on it.
+   */
   | {
       kind: "MONTHLY";
       /**
@@ -299,22 +302,20 @@ export interface AttachmentV1 {
   classification: "USER_PROVIDED_UNTRUSTED";
   imported_at: Timestamp;
   family?:
-    | (
-        | "TEXT"
-        | "CODE"
-        | "DOCUMENT"
-        | "SPREADSHEET"
-        | "PRESENTATION"
-        | "IMAGE"
-        | "AUDIO"
-        | "VIDEO"
-        | "ARCHIVE"
-        | "BINARY"
-      )
+    | "TEXT"
+    | "CODE"
+    | "DOCUMENT"
+    | "SPREADSHEET"
+    | "PRESENTATION"
+    | "IMAGE"
+    | "AUDIO"
+    | "VIDEO"
+    | "ARCHIVE"
+    | "BINARY"
     | null;
   mime_type?: string | null;
-  content_check?: ("MATCHED" | "UNVERIFIED") | null;
-  model_access?: ("TEXT_EXTRACTION" | "IMAGE_INPUT" | "STORE_ONLY") | null;
+  content_check?: "MATCHED" | "UNVERIFIED" | null;
+  model_access?: "TEXT_EXTRACTION" | "IMAGE_INPUT" | "STORE_ONLY" | null;
 }
 export interface AttachmentDiscardResultV1 {
   attachment_id: Uuid;
@@ -561,8 +562,12 @@ export interface ArtifactV1 {
   created_at: Timestamp;
   source_task: string | null;
   verification: VerificationV1;
-  preview: {};
-  provenance: {};
+  preview: {
+    [k: string]: unknown;
+  };
+  provenance: {
+    [k: string]: unknown;
+  };
 }
 /**
  * The host's own re-open verification of an artifact file.
@@ -572,11 +577,13 @@ export interface VerificationV1 {
   /**
    * @maxItems 400
    */
-  checks: {}[];
+  checks: {
+    [k: string]: unknown;
+  }[];
   /**
    * @maxItems 64
    */
-  facts: [unknown, unknown][];
+  facts: [string, number][];
   [k: string]: unknown;
 }
 export interface ArtifactGetResultV1 {
@@ -829,7 +836,9 @@ export interface ScheduleV1 {
   last_run: Timestamp | null;
   last_mission_id: Uuid | null;
   last_status: string | null;
-  budget: {};
+  budget: {
+    [k: string]: unknown;
+  };
   approval_policy: ApprovalPolicy;
   created_at: Timestamp;
   updated_at: Timestamp;
@@ -1878,7 +1887,9 @@ export interface MissionTraceResultV1 {
   /**
    * OTLP/JSON ResourceSpans, only when include_otlp was asked.
    */
-  otlp?: {};
+  otlp?: {
+    [k: string]: unknown;
+  };
 }
 /**
  * ADR-041: one OpenTelemetry GenAI span (invoke_agent, chat, execute_tool). The field set is pinned by semconv because the specification is still Development.

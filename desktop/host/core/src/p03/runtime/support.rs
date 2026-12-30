@@ -33,29 +33,6 @@ pub(super) fn action_preview(args: &serde_json::Value) -> String {
     bounded_preview(&args.to_string(), 200)
 }
 
-#[cfg(test)]
-mod action_preview_tests {
-    use super::action_preview;
-
-    #[test]
-    fn the_path_survives_a_long_content_argument() {
-        let args = serde_json::json!({ "content": "x".repeat(5_000), "path": "outputs/dashboard.html" });
-        let shown = action_preview(&args);
-        let parsed: serde_json::Value = serde_json::from_str(&shown).unwrap();
-        assert_eq!(parsed["path"], "outputs/dashboard.html");
-        assert!(shown.len() < 300, "the content leaked into the action line");
-    }
-
-    #[test]
-    fn a_multi_line_command_keeps_its_first_line_and_unknown_shapes_fall_back() {
-        let shown = action_preview(&serde_json::json!({ "command": "
-  Get-ChildItem outputs
-exit 0" }));
-        assert!(shown.contains("Get-ChildItem outputs") && !shown.contains("exit 0"));
-        assert_eq!(action_preview(&serde_json::json!({ "n": 3 })), "{\"n\":3}");
-    }
-}
-
 /// أقصى طول للردّ المحفوظ في `result_summary` (حدّ العمود).
 pub(super) const ANSWER_LIMIT: usize = 4000;
 
@@ -148,5 +125,28 @@ pub(super) fn rule_for(claim_type: ClaimType) -> VerificationRule {
     match claim_type {
         ClaimType::Completion => VerificationRule::requires_tests("p03.rule.completion"),
         _ => VerificationRule::strict_fact("p03.rule.fact"),
+    }
+}
+
+#[cfg(test)]
+mod action_preview_tests {
+    use super::action_preview;
+
+    #[test]
+    fn the_path_survives_a_long_content_argument() {
+        let args = serde_json::json!({ "content": "x".repeat(5_000), "path": "outputs/dashboard.html" });
+        let shown = action_preview(&args);
+        let parsed: serde_json::Value = serde_json::from_str(&shown).unwrap();
+        assert_eq!(parsed["path"], "outputs/dashboard.html");
+        assert!(shown.len() < 300, "the content leaked into the action line");
+    }
+
+    #[test]
+    fn a_multi_line_command_keeps_its_first_line_and_unknown_shapes_fall_back() {
+        let shown = action_preview(&serde_json::json!({ "command": "
+  Get-ChildItem outputs
+exit 0" }));
+        assert!(shown.contains("Get-ChildItem outputs") && !shown.contains("exit 0"));
+        assert_eq!(action_preview(&serde_json::json!({ "n": 3 })), "{\"n\":3}");
     }
 }
