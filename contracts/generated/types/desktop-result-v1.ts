@@ -59,7 +59,7 @@ export type AvailabilityReason =
   | "POLICY_DISABLED"
   | "RUNTIME_UNAVAILABLE";
 /**
- * Present only when a runtime is actually attached and declared its contract version. Absent is honest; an invented version is not.
+ * MAJOR.MINOR contract version. Consumers reject unknown MAJOR and unknown-higher MINOR.
  */
 export type ContractVersion = string;
 /**
@@ -67,17 +67,9 @@ export type ContractVersion = string;
  */
 export type Slug = string;
 /**
- * MAJOR.MINOR contract version. Consumers reject unknown MAJOR and unknown-higher MINOR.
- */
-export type ContractVersion1 = string;
-/**
- * When the host observed this. The shell caches status as a query result with an explicit staleness story, and cannot tell a stale answer from a fresh one without this.
+ * RFC 3339 instant, UTC only, trailing 'Z' required. Local offsets are rejected so ordering is total and canonicalisation is stable.
  */
 export type Timestamp = string;
-/**
- * Identifier of a settings section. Bounded as a Slug rather than enumerated: the section catalogue is P01-W6's to decide, while its shape is settled here. A free string is still unrepresentable.
- */
-export type SettingSectionId = string;
 /**
  * Localization key, not localized prose. The contract carries the key; the renderer resolves the text. A translated string never crosses this boundary.
  */
@@ -87,22 +79,9 @@ export type DisplayKey = string;
  */
 export type SettingMode = "ACTIVE" | "READ_ONLY" | "UNAVAILABLE_THIS_PHASE";
 /**
- * Identifier of one setting inside a section.
- */
-export type SettingId = string;
-/**
  * The shape of the value the setting holds. Closed: an unknown kind is a contract change, not a rendering fallback.
  */
 export type SettingValueKind = "BOOLEAN" | "INTEGER" | "TEXT" | "ENUM" | "LOCALE" | "APPEARANCE";
-/**
- * Closed machine reason. The UI localises display text from state + reason; localized prose never enters the contract.
- */
-export type AvailabilityReason1 =
-  | "PHASE_NOT_IMPLEMENTED"
-  | "PROVIDER_NOT_CONFIGURED"
-  | "PLATFORM_UNSUPPORTED"
-  | "POLICY_DISABLED"
-  | "RUNTIME_UNAVAILABLE";
 
 /**
  * The complete Phase-01 bootstrap fact set. additionalProperties is false, so a host that grows a new fact must change this contract in the open.
@@ -128,8 +107,8 @@ export interface BootstrapSnapshot {
    * @maxItems 128
    */
   unavailable_capabilities: CapabilityAvailability[];
-  settings_schema_version: ContractVersion1;
-  ipc_protocol_version: ContractVersion1;
+  settings_schema_version: ContractVersion;
+  ipc_protocol_version: ContractVersion;
 }
 /**
  * Runtime reachability and posture. Facts only: no process id, no path, no environment, no stack trace.
@@ -137,6 +116,9 @@ export interface BootstrapSnapshot {
 export interface RuntimeStatus {
   reachability: RuntimeReachability;
   availability: Availability;
+  /**
+   * Present only when a runtime is actually attached and declared its contract version. Absent is honest; an invented version is not.
+   */
   runtime_contract_version?: ContractVersion;
 }
 /**
@@ -155,6 +137,9 @@ export interface CapabilityAvailability {
 }
 export interface DesktopRuntimeStatusResultV1 {
   runtime_status: RuntimeStatus;
+  /**
+   * When the host observed this. The shell caches status as a query result with an explicit staleness story, and cannot tell a stale answer from a fresh one without this.
+   */
   observed_at: Timestamp;
 }
 export interface DesktopCapabilityAvailabilityResultV1 {
@@ -169,14 +154,17 @@ export interface DesktopCapabilityAvailabilityResultV1 {
  * Structure and per-setting mode. No value of any kind appears in a describe result.
  */
 export interface DesktopSettingsDescribeResultV1 {
-  settings_schema_version: ContractVersion1;
+  settings_schema_version: ContractVersion;
   /**
    * @maxItems 32
    */
   sections: SettingSectionDescriptor[];
 }
 export interface SettingSectionDescriptor {
-  section_id: SettingSectionId;
+  /**
+   * Identifier of a settings section. Bounded as a Slug rather than enumerated: the section catalogue is P01-W6's to decide, while its shape is settled here. A free string is still unrepresentable.
+   */
+  section_id: Slug;
   label_key: DisplayKey;
   mode: SettingMode;
   availability_reason?: AvailabilityReason;
@@ -189,12 +177,18 @@ export interface SettingSectionDescriptor {
  * One setting, described structurally. No value is carried here — describing is not reading.
  */
 export interface SettingDescriptor {
-  setting_id: SettingId;
+  /**
+   * Identifier of one setting inside a section.
+   */
+  setting_id: Slug;
   value_kind: SettingValueKind;
   mode: SettingMode;
   label_key: DisplayKey;
   description_key?: DisplayKey;
-  availability_reason?: AvailabilityReason1;
+  /**
+   * Required whenever the mode is not ACTIVE.
+   */
+  availability_reason?: AvailabilityReason;
   /**
    * Permitted members for an ENUM-kind setting. Bounded tokens, never localized labels.
    *
@@ -206,15 +200,24 @@ export interface SettingDescriptor {
  * Resolved, display-safe values for one section. A secret-bearing setting is reported as configured and its value is withheld.
  */
 export interface DesktopSettingsReadResultV1 {
-  section_id: SettingSectionId;
+  /**
+   * Identifier of a settings section. Bounded as a Slug rather than enumerated: the section catalogue is P01-W6's to decide, while its shape is settled here. A free string is still unrepresentable.
+   */
+  section_id: Slug;
   /**
    * @maxItems 64
    */
   settings: ResolvedSetting[];
 }
 export interface ResolvedSetting {
-  setting_id: SettingId;
+  /**
+   * Identifier of one setting inside a section.
+   */
+  setting_id: Slug;
   mode: SettingMode;
+  /**
+   * Absent whenever the host will not disclose a value — a secret-bearing setting, or one unavailable in this phase. Absence is the honest answer; a placeholder is not.
+   */
   value?: DisplaySafeValue;
   availability_reason?: AvailabilityReason;
   /**
@@ -223,7 +226,7 @@ export interface ResolvedSetting {
   value_withheld?: boolean;
 }
 /**
- * Absent whenever the host will not disclose a value — a secret-bearing setting, or one unavailable in this phase. Absence is the honest answer; a placeholder is not.
+ * A resolved value in display-safe form. One field per kind rather than an untyped `value`, so an unexpected shape cannot pass validation.
  */
 export interface DisplaySafeValue {
   kind: SettingValueKind;

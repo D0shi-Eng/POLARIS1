@@ -17,14 +17,6 @@ export type ContractVersion = string;
  */
 export type Uuid = string;
 /**
- * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
- */
-export type CorrelationId = string;
-/**
- * Identifier of the immediately preceding message that caused this one.
- */
-export type CausationId = string;
-/**
  * Class of principal. Closed set: an unknown caller type is a contract violation, not an extension point.
  */
 export type CallerType = "CORE_UI" | "USER" | "AGENT" | "PLUGIN" | "SYSTEM";
@@ -205,10 +197,6 @@ export type Operation =
  * Stable across retries of the same logical operation. Never changes when `attempt` changes.
  */
 export type IdempotencyKey = string;
-/**
- * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
- */
-export type Uuid1 = string;
 export type ErrorCode =
   | "VALIDATION_ERROR"
   | "UNSUPPORTED_VERSION"
@@ -229,13 +217,21 @@ export interface RequestEnvelope {
   protocol_version: ContractVersion;
   message_type: "REQUEST";
   message_id: Uuid;
-  correlation_id: CorrelationId;
-  causation_id?: CausationId;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * Identifier of the immediately preceding message that caused this one.
+   */
+  causation_id?: Uuid;
   session_id: Uuid;
   caller_identity: CallerIdentity;
   timestamp: Timestamp;
   operation: Operation;
-  payload: {};
+  payload: {
+    [k: string]: unknown;
+  };
   idempotency_key?: IdempotencyKey;
 }
 export interface CallerIdentity {
@@ -243,10 +239,13 @@ export interface CallerIdentity {
   principal_id: Uuid;
   trust_tier: TrustTier;
   session_id: Uuid;
+  /**
+   * Delegation is explicit and exactly one hop deep. Deeper chains require a contract revision, not nesting.
+   */
   on_behalf_of?: PrincipalRef;
 }
 /**
- * Delegation is explicit and exactly one hop deep. Deeper chains require a contract revision, not nesting.
+ * Non-recursive reference to a principal. Used for one delegation hop.
  */
 export interface PrincipalRef {
   caller_type: CallerType;
@@ -257,13 +256,24 @@ export interface ResponseEnvelope {
   protocol_version: ContractVersion;
   message_type: "RESPONSE";
   message_id: Uuid;
-  request_id: Uuid1;
-  correlation_id: CorrelationId;
-  causation_id?: CausationId;
+  /**
+   * message_id of the REQUEST being answered.
+   */
+  request_id: Uuid;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * Identifier of the immediately preceding message that caused this one.
+   */
+  causation_id?: Uuid;
   session_id: Uuid;
   caller_identity: CallerIdentity;
   timestamp: Timestamp;
-  result?: {};
+  result?: {
+    [k: string]: unknown;
+  };
   error?: ContractError;
 }
 export interface ContractError {
@@ -287,11 +297,19 @@ export interface EventEnvelope {
   protocol_version: ContractVersion;
   message_type: "EVENT";
   message_id: Uuid;
-  correlation_id: CorrelationId;
-  causation_id?: CausationId;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * Identifier of the immediately preceding message that caused this one.
+   */
+  causation_id?: Uuid;
   session_id: Uuid;
   caller_identity: CallerIdentity;
   timestamp: Timestamp;
   event_name: Slug;
-  payload: {};
+  payload: {
+    [k: string]: unknown;
+  };
 }

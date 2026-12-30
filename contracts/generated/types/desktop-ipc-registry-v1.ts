@@ -192,10 +192,6 @@ export type Phase08DesktopOperation =
   | "conversation.restore"
   | "usage.efficiency";
 /**
- * MAJOR.MINOR contract version. Consumers reject unknown MAJOR and unknown-higher MINOR.
- */
-export type ContractVersion1 = string;
-/**
  * A schema file path relative to contracts/schemas, plus a JSON Pointer to the definition inside it. The registry consistency test resolves every reference against the loaded schema set, so a dangling reference fails the build.
  */
 export type SchemaReference = string;
@@ -267,7 +263,7 @@ export type OwningService =
  */
 export type OperationEffect = "READ_ONLY" | "SIDE_EFFECTING";
 /**
- * The finer effect class. Mandatory from Phase-02; absent on Phase-01 records, which are all READ_ONLY.
+ * Phase-02 effect class. READ has no side effect; READ_RESOURCE reads a user-authorised local resource; WRITE_CONFIG and SECRET_WRITE change trusted settings or the credential store; CREATE_LOCAL_DATA and WRITE_LOCAL_DATA change the product database; NETWORK_PROBE contacts a provider endpoint; MODEL_INVOCATION sends a request to a model provider; CONTROL changes the state of an in-flight operation. A side effect is never hidden under READ.
  */
 export type EffectClass =
   | "READ"
@@ -355,11 +351,17 @@ export interface DesktopOperationRecord {
     | Phase05DesktopOperation
     | Phase06DesktopOperation
     | Phase08DesktopOperation;
-  envelope_version: ContractVersion1;
+  /**
+   * The IPCEnvelopeV1 version that introduced the operation.
+   */
+  envelope_version: ContractVersion;
   request_schema: SchemaReference;
   response_schema: SchemaReference;
   owner: OwningService;
   effect: OperationEffect;
+  /**
+   * The finer effect class. Mandatory from Phase-02; absent on Phase-01 records, which are all READ_ONLY.
+   */
   effect_class?: EffectClass;
   idempotency: IdempotencyRequirement;
   trust_boundary: TrustBoundary;
@@ -415,12 +417,15 @@ export interface DesktopOperationRecord {
         DesktopErrorCategory,
         DesktopErrorCategory
       ];
+  /**
+   * Availability of the operation itself, using the one availability model rather than a private flag.
+   */
   availability: Availability;
   routing_status: RoutingStatus;
   phase_introduced: "PHASE-01" | "PHASE-02" | "PHASE-03" | "PHASE-04" | "PHASE-05" | "PHASE-06" | "PHASE-08";
 }
 /**
- * Availability of the operation itself, using the one availability model rather than a private flag.
+ * A state, and a machine reason whenever the state is not AVAILABLE.
  */
 export interface Availability {
   state: AvailabilityState;

@@ -148,6 +148,9 @@ export type ScheduleSpecV1 =
           ];
       time: string;
     }
+  /**
+   * Days of the month 1..31 at one time. A month without a chosen day (31 in April) does not run on it.
+   */
   | {
       kind: "MONTHLY";
       /**
@@ -291,7 +294,9 @@ export interface ArtifactGetRequestV1 {
 /**
  * The execution environment as measured now: the isolation this host binds, whether each runtime can run, and the integration settings. No path crosses.
  */
-export interface ExecutionStatusRequestV1 {}
+export interface ExecutionStatusRequestV1 {
+  [k: string]: never;
+}
 export interface ExecutionRunsRequestV1 {
   mission_id: Uuid;
 }
@@ -308,7 +313,9 @@ export interface MissionModelSetRequestV1 {
   mission_id: Uuid;
   model_id: ModelId | null;
 }
-export interface ScheduleListRequestV1 {}
+export interface ScheduleListRequestV1 {
+  [k: string]: never;
+}
 /**
  * Creates a schedule, or updates the one named by schedule_id.
  */
@@ -319,7 +326,9 @@ export interface ScheduleSaveRequestV1 {
   timezone: TimeZone;
   schedule: ScheduleSpecV1;
   enabled?: boolean;
-  budget?: {};
+  budget?: {
+    [k: string]: unknown;
+  };
   approval_policy: ApprovalPolicy;
   end_at?: Timestamp;
   run_target?: RunTarget;
@@ -343,7 +352,9 @@ export interface ScheduleDeleteRequestV1 {
 export interface ScheduleRunNowRequestV1 {
   schedule_id: Uuid;
 }
-export interface OauthListRequestV1 {}
+export interface OauthListRequestV1 {
+  [k: string]: never;
+}
 /**
  * Starts an OAuth 2.0 authorization-code flow with PKCE (S256) and a loopback redirect. The client id is the user's own registration; the host never scrapes a sign-in page and never returns a token.
  */
@@ -376,9 +387,11 @@ export interface ShareSetRequestV1 {
   object_type: "MISSION" | "ARTIFACT" | "WORKSPACE";
   object_id: Uuid;
   member: string;
-  role: ("OWNER" | "EDITOR" | "VIEWER") | null;
+  role: "OWNER" | "EDITOR" | "VIEWER" | null;
 }
-export interface PublishListRequestV1 {}
+export interface PublishListRequestV1 {
+  [k: string]: never;
+}
 /**
  * Proposes a verified artifact for publication. Nothing is published until publish.decide grants it.
  */
@@ -393,7 +406,9 @@ export interface PublishDecideRequestV1 {
   publication_id: Uuid;
   decision: "GRANT" | "DENY";
 }
-export interface SkillPackageListRequestV1 {}
+export interface SkillPackageListRequestV1 {
+  [k: string]: never;
+}
 /**
  * Imports a skill package manifest. An imported package is UNTRUSTED and grants no authority whatever its signature state.
  */
@@ -435,8 +450,12 @@ export interface ConversationContinueRequestV1 {
 export interface ConversationGetRequestV1 {
   mission_id: Uuid;
 }
-export interface ConversationIndexRequestV1 {}
-export interface AgentCatalogRequestV1 {}
+export interface ConversationIndexRequestV1 {
+  [k: string]: never;
+}
+export interface AgentCatalogRequestV1 {
+  [k: string]: never;
+}
 /**
  * Pins one catalog specialist to a mission (and its follow-ups), or clears the pin with null. The specialist shapes instructions only; it grants no tool or permission.
  */
@@ -490,7 +509,9 @@ export interface ConversationSearchRequestV1 {
 /**
  * Reads the provider catalog for the connect dialog (ADR-037): every built-in, catalogued and custom provider, without reading a credential.
  */
-export interface ProviderCatalogRequestV1 {}
+export interface ProviderCatalogRequestV1 {
+  [k: string]: never;
+}
 /**
  * Stores an API key typed in the app's connect dialog. The only renderer payload that carries a credential, and only in this field.
  */
@@ -546,7 +567,9 @@ export interface McpAcceptRedefinitionRequestV1 {
 /**
  * Reads which web search provider is chosen and whether it is ready. No side effect, no network.
  */
-export interface WebSearchStatusRequestV1 {}
+export interface WebSearchStatusRequestV1 {
+  [k: string]: never;
+}
 /**
  * Stores the user's API key for the web search provider in the operating system credential store, or deletes it when api_key is null. The key never comes back.
  */
@@ -557,7 +580,9 @@ export interface WebSearchCredentialPutRequestV1 {
 /**
  * Sends one real search with a fixed neutral query to the chosen provider and reports the outcome. Network effect, initiated by the user.
  */
-export interface WebSearchTestRequestV1 {}
+export interface WebSearchTestRequestV1 {
+  [k: string]: never;
+}
 /**
  * Stores the user's rating of a finished turn on this computer. It is not sent anywhere and does not train a model.
  */
@@ -588,7 +613,9 @@ export interface ToolApprovalGrantRevokeRequestV1 {
 /**
  * Reads whether a GitHub token is stored and what GitHub said about it when it was last checked. No network.
  */
-export interface GitHubStatusRequestV1 {}
+export interface GitHubStatusRequestV1 {
+  [k: string]: never;
+}
 /**
  * Checks a GitHub token the user created (a fine-grained token with read-only access is recommended) against the GitHub API and stores it in the operating system credential store. The token never comes back.
  */
@@ -598,11 +625,15 @@ export interface GitHubConnectRequestV1 {
 /**
  * Deletes the stored GitHub token. Revoking it on GitHub stays the user's action.
  */
-export interface GitHubDisconnectRequestV1 {}
+export interface GitHubDisconnectRequestV1 {
+  [k: string]: never;
+}
 /**
  * PHASE-12: the semantic memory setting and whether the host ranks memory by similarity now.
  */
-export interface MemorySemanticStatusRequestV1 {}
+export interface MemorySemanticStatusRequestV1 {
+  [k: string]: never;
+}
 /**
  * PHASE-12: choose an embedding server on this computer and its model, or turn semantic ranking off. Memory text is never sent anywhere else by this setting.
  */
@@ -620,7 +651,9 @@ export interface MemorySemanticSetRequestV1 {
 /**
  * Embeds one fixed sentence with the saved server; no memory is read or sent.
  */
-export interface MemorySemanticTestRequestV1 {}
+export interface MemorySemanticTestRequestV1 {
+  [k: string]: never;
+}
 /**
  * Measures the conversation's context against the window of the model its next turn routes to, with the sources of its size and its checkpoints. Reads the session log only.
  */

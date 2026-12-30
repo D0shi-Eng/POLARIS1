@@ -108,7 +108,7 @@ Components: 255.
 | crates.io | jsonptr | 0.8.2 | MIT OR Apache-2.0 | https://github.com/chanced/jsonptr |
 | crates.io | keyboard-types | 0.8.3 | MIT OR Apache-2.0 | https://github.com/rust-windowing/keyboard-types |
 | crates.io | libc | 0.2.191 | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
-| crates.io | libsqlite3-sys | 0.40.0 | MIT | https://github.com/rusqlite/rusqlite |
+| crates.io | libsqlite3-sys | 0.41.0 | MIT | https://github.com/rusqlite/rusqlite |
 | crates.io | litemap | 0.8.3 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | crates.io | lock_api | 0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | crates.io | log | 0.4.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
@@ -148,7 +148,7 @@ Components: 255.
 | crates.io | regex | 1.13.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
 | crates.io | regex-automata | 0.4.18 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
 | crates.io | regex-syntax | 0.8.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
-| crates.io | rusqlite | 0.42.0 | MIT | https://github.com/rusqlite/rusqlite |
+| crates.io | rusqlite | 0.44.0 | MIT | https://github.com/rusqlite/rusqlite |
 | crates.io | rustc_version | 0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs |
 | crates.io | rustc-hash | 2.1.3 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash |
 | crates.io | same-file | 1.0.6 | Unlicense OR MIT | https://github.com/BurntSushi/same-file |
@@ -262,7 +262,7 @@ Components: 255.
 | crates.io | zlib-rs | 0.6.7 | Zlib | https://github.com/trifectatechfoundation/zlib-rs |
 | crates.io | zmij | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
 | npm | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
-| npm | ajv | 8.20.0 | MIT | ajv-validator/ajv |
+| npm | ajv | 8.21.0 | MIT | https://github.com/ajv-validator/ajv |
 | npm | ajv-formats | 3.0.1 | MIT | https://github.com/ajv-validator/ajv-formats |
 | npm | react | 18.3.1 | MIT | https://github.com/facebook/react |
 | npm | react-dom | 18.3.1 | MIT | https://github.com/facebook/react |

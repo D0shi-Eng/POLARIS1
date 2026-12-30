@@ -89,10 +89,6 @@ export type IdempotencySemantics =
  * Lowercase hex SHA-256 digest.
  */
 export type Sha256Hex = string;
-/**
- * Lowercase hex SHA-256 digest.
- */
-export type Sha256Hex1 = string;
 
 /**
  * What a capability CLAIMS it needs. This document is a privilege request submitted by an untrusted author, never a security attestation.
@@ -136,6 +132,9 @@ export interface CapabilityDescriptorV1 {
     publisher_key_id?: Sha256Hex;
     signature?: string;
   };
+  /**
+   * Digest of the canonicalised descriptor with this field removed.
+   */
   integrity?: Integrity;
 }
 export interface Effect {
@@ -196,9 +195,6 @@ export interface IdempotencySpec {
    */
   key_derivation?: "CALLER_SUPPLIED" | "ARGUMENT_DIGEST";
 }
-/**
- * Digest of the canonicalised descriptor with this field removed.
- */
 export interface Integrity {
   /**
    * Deterministic JSON canonicalisation: UTF-8, lexicographic key order by UTF-16 code unit, no insignificant whitespace, integers without exponent.
@@ -206,5 +202,8 @@ export interface Integrity {
   canonicalization: "POLARIS-CJSON-1";
   hash_alg: "SHA-256";
   hash: Sha256Hex;
-  prev_hash?: Sha256Hex1;
+  /**
+   * Reserved for the audit hash chain. W2 defines the field; it builds no chain.
+   */
+  prev_hash?: Sha256Hex;
 }

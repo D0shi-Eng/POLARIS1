@@ -13,14 +13,6 @@ export type ContractVersion = string;
  */
 export type Uuid = string;
 /**
- * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
- */
-export type CorrelationId = string;
-/**
- * Identifier of the immediately preceding message that caused this one.
- */
-export type CausationId = string;
-/**
  * Lowercase hex SHA-256 digest.
  */
 export type Sha256Hex = string;
@@ -40,8 +32,14 @@ export type Timestamp = string;
 export interface ModelOutputContractV1 {
   contract_version: ContractVersion;
   output_id: Uuid;
-  correlation_id: CorrelationId;
-  causation_id: CausationId;
+  /**
+   * Stable identifier for one end-to-end causal chain: IPC -> Invocation -> Decision -> Audit.
+   */
+  correlation_id: Uuid;
+  /**
+   * Identifier of the immediately preceding message that caused this one.
+   */
+  causation_id: Uuid;
   mission_id?: Uuid;
   agent_id?: Uuid;
   model_ref: {
@@ -71,7 +69,9 @@ export interface ModelOutputContractV1 {
   /**
    * Present if and only if validation_status is VALID. Absent status means absent payload; there is no partially trusted state.
    */
-  parsed_payload?: {};
+  parsed_payload?: {
+    [k: string]: unknown;
+  };
   /**
    * @maxItems 32
    */

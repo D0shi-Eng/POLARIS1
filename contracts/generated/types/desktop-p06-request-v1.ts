@@ -39,7 +39,7 @@ export type DesktopPhase06RequestPayloadV1 =
   | ConfigSetRequestV1
   | ConfigResetRequestV1;
 /**
- * A connector identifier issued by the host at registration.
+ * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
  */
 export type Uuid = string;
 /**
@@ -61,10 +61,6 @@ export type AuthMode = "NONE" | "API_KEY" | "BEARER_TOKEN" | "BASIC" | "OAUTH2";
  * Where the host resolves the connector key at call time. The value never crosses the boundary.
  */
 export type KeySource = "NONE" | "CREDENTIAL_STORE" | "ENVIRONMENT";
-/**
- * Lowercase RFC 4122 UUID. Uppercase and non-UUID identifiers are rejected.
- */
-export type Uuid1 = string;
 /**
  * A registered connector operation. An agent chooses one of these; it never names a URL.
  */
@@ -125,8 +121,13 @@ export type SettingValue = boolean | number | string | string[];
 /**
  * Lists registered connectors. No side effect.
  */
-export interface ConnectorListRequestV1 {}
+export interface ConnectorListRequestV1 {
+  [k: string]: never;
+}
 export interface ConnectorGetRequestV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
 }
 /**
@@ -176,7 +177,7 @@ export interface RestInputV1 {
   max_concurrent?: number;
 }
 export interface WorkspaceConfigV1 {
-  project_id: Uuid1;
+  project_id: Uuid;
 }
 /**
  * One registered operation: a fixed path template on the connector's base URL, a fixed method and typed arguments. It names no host and no header.
@@ -398,6 +399,9 @@ export interface IdempotencyHeader {
  * Enables, disables, renames or re-rates a connector. The destination, paths and operations cannot be edited here.
  */
 export interface ConnectorConfigureRequestV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
   enabled?: boolean;
   display_name?: string;
@@ -405,21 +409,33 @@ export interface ConnectorConfigureRequestV1 {
   max_concurrent?: number;
 }
 export interface ConnectorRemoveRequestV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
 }
 /**
  * Measures health with one read operation through the connector gateway.
  */
 export interface ConnectorTestRequestV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
 }
 /**
  * Opens the host's own credential prompt. The value is typed into a system window, never into the renderer.
  */
 export interface ConnectorCredentialSetRequestV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
 }
 export interface ConnectorCredentialClearRequestV1 {
+  /**
+   * A connector identifier issued by the host at registration.
+   */
   connector_id: Uuid;
 }
 /**
@@ -432,7 +448,7 @@ export interface ConnectorOpenapiImportRequestV1 {
  * Registers only the operations the user approved, at a base URL the user confirmed, disabled.
  */
 export interface ConnectorOpenapiApproveRequestV1 {
-  import_id: Uuid1;
+  import_id: Uuid;
   /**
    * @minItems 1
    * @maxItems 32
@@ -445,7 +461,9 @@ export interface ConnectorOpenapiApproveRequestV1 {
 /**
  * Lists the built-in connector presets. No side effect.
  */
-export interface ConnectorPresetListRequestV1 {}
+export interface ConnectorPresetListRequestV1 {
+  [k: string]: never;
+}
 /**
  * Registers a built-in preset as a disabled connector without a credential. Its URL, paths, methods and headers come from the host, not from this payload.
  */
@@ -454,17 +472,17 @@ export interface ConnectorPresetRegisterRequestV1 {
   display_name?: string;
 }
 export interface UsageSummaryRequestV1 {
-  mission_id?: Uuid1;
-  project_id?: Uuid1;
+  mission_id?: Uuid;
+  project_id?: Uuid;
 }
 export interface UsageListRequestV1 {
-  mission_id?: Uuid1;
+  mission_id?: Uuid;
   category?: UsageCategory;
   limit?: number;
 }
 export interface BudgetListRequestV1 {
-  mission_id?: Uuid1;
-  project_id?: Uuid1;
+  mission_id?: Uuid;
+  project_id?: Uuid;
 }
 export interface BudgetSetRequestV1 {
   scope: BudgetScope;
@@ -476,9 +494,11 @@ export interface BudgetSetRequestV1 {
   warn_ratio_pct?: number;
 }
 export interface BudgetRemoveRequestV1 {
-  budget_id: Uuid1;
+  budget_id: Uuid;
 }
-export interface PricingListRequestV1 {}
+export interface PricingListRequestV1 {
+  [k: string]: never;
+}
 /**
  * A price the user entered, with where it came from. POLARIS ships no price of its own.
  */
@@ -491,39 +511,49 @@ export interface PricingSetRequestV1 {
   source_note: string;
 }
 export interface PricingRemoveRequestV1 {
-  pricing_id: Uuid1;
+  pricing_id: Uuid;
 }
-export interface ObservabilityHealthRequestV1 {}
+export interface ObservabilityHealthRequestV1 {
+  [k: string]: never;
+}
 export interface ObservabilityEventsRequestV1 {
   limit?: number;
   component?: Component;
   min_severity?: Severity;
 }
-export interface ObservabilityMetricsRequestV1 {}
-export interface ObservabilityErrorsRequestV1 {}
+export interface ObservabilityMetricsRequestV1 {
+  [k: string]: never;
+}
+export interface ObservabilityErrorsRequestV1 {
+  [k: string]: never;
+}
 export interface ObservabilityAlertsRequestV1 {
   include_resolved?: boolean;
 }
 /**
  * Writes a bounded, redacted local diagnostics document.
  */
-export interface DiagnosticsExportRequestV1 {}
-export interface ConfigDescribeRequestV1 {}
+export interface DiagnosticsExportRequestV1 {
+  [k: string]: never;
+}
+export interface ConfigDescribeRequestV1 {
+  [k: string]: never;
+}
 export interface ConfigEffectiveRequestV1 {
-  project_id?: Uuid1;
-  mission_id?: Uuid1;
+  project_id?: Uuid;
+  mission_id?: Uuid;
 }
 /**
  * Writes one typed value into one layer. The host validates, clamps and refuses widening.
  */
 export interface ConfigSetRequestV1 {
   layer: ConfigLayer;
-  scope_id?: Uuid1;
+  scope_id?: Uuid;
   key: SettingKey;
   value: SettingValue;
 }
 export interface ConfigResetRequestV1 {
   layer: ConfigLayer;
-  scope_id?: Uuid1;
+  scope_id?: Uuid;
   key: SettingKey;
 }
